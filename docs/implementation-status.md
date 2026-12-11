@@ -680,6 +680,12 @@ opt-in browser tests skipped) and `just check` passes. The previous entry's
 refresh was deployed to staging on 2026-10-25 from an uncommitted checkout; its
 files are now committed as they ran there.
 
+The 2026-12-11 interpreter update moves the local, CI and deployment pins
+from 3.15.2 to 3.15.3; the minimum stays 3.15.2, so the lock is unchanged.
+No uv release lists 3.15.3 yet, so CI reads uv's download catalog at the
+astral-sh/uv commit that added it (`UV_PYTHON_DOWNLOADS_JSON_URL`), and the
+staging deploy installs the interpreter explicitly before the sync.
+
 The 2026-11-05 security refresh upgrades the transitive Pillow dependency
 (through django-cast and Wagtail) from 12.3.0 to 13.0.0, which fixes the
 Pillow CVEs that turned the CI dependency audit red. No other package

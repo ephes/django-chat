@@ -21,8 +21,10 @@ build on every push. No production deployment has been performed. The planning s
 ## Local Development
 
 This project requires Python 3.15.2 or newer within the 3.15 series and pins
-3.15.2 for local development, CI, and deployment configuration. `uv` (0.13.6
-or newer) reads `.python-version` and can download the matching interpreter. See
+3.15.3 for local development, CI, and deployment configuration. `uv` reads
+`.python-version`; no uv release has a 3.15.3 download entry yet (0.13.14 ends
+at 3.15.2), so install it from uv's newer catalog as described in
+[`docs/local-development.md`](docs/local-development.md). See
 [`docs/local-development.md`](docs/local-development.md) for the full local
 workflow, environment file expectations, tooling commands, and hook setup.
 

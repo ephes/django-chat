@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Pin Python 3.15.3 (from 3.15.2) for local development, CI and deployment;
+  the minimum stays 3.15.2 and the lock is unchanged. CI installs 3.15.3 from
+  uv's download catalog at a fixed astral-sh/uv commit, since no uv release
+  lists it yet.
 - Resolve the Django Chat podcast in one place (`django_chat/core/podcast.py`)
   as the public page with the configured slug under the current site's root
   page, instead of looking it up by slug alone. The episode list, episode

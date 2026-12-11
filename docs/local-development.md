@@ -2,8 +2,16 @@
 
 Django Chat requires Python 3.15.2 or newer within the 3.15 series and uses
 `uv` for dependency management. `.python-version`, CI, and deployment
-configuration pin 3.15.2, the 3.15 maintenance release of October 2026.
-Use uv 0.13.6 or newer to install it. Ruff and ty target Python 3.15.
+configuration pin 3.15.3 (since 2026-12-11; 3.15.2 before). No uv release has
+a download entry for 3.15.3 yet (0.13.14 ends at 3.15.2); until one does,
+install it from uv's catalog at the astral-sh/uv commit that added it:
+
+```sh
+UV_PYTHON_DOWNLOADS_JSON_URL=https://raw.githubusercontent.com/astral-sh/uv/d228b22887770685ad2c1110e4d07105c0e3026a/crates/uv-python-managed/download-metadata.json \
+  uv python install 3.15.3
+```
+
+CI sets the same variable. Ruff and ty target Python 3.15.
 
 ### Framework And Python Compatibility
 
@@ -24,7 +32,7 @@ ahead of its official support.
 
 Keep `.python-version` and the Python version of ops-control's pyinfra
 `django_chat` site (`app.python`) aligned when upgrading the deployment
-interpreter. Both now pin 3.15.2. Install with `just install`
+interpreter. Both now pin 3.15.3. Install with `just install`
 and run `just check`; Python 3.14, 3.15.0 and 3.15.1 no longer satisfy the project
 requirement. uv 0.13.5 and older do not have a download entry for 3.15.2.
 

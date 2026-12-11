@@ -377,12 +377,13 @@ and rollback decisions are settled.
 ## Application Python
 
 ops-control pins the uv-managed interpreter for the application venv to
-3.15.2 in its pyinfra `django_chat` site (`app.python` with
+3.15.3 (since 2026-12-11; 3.15.2 before) in its pyinfra `django_chat` site (`app.python` with
 `assert_python_version` in `pyinfra_support/django_sites.py`; 3.14.4 before
 October 2026). The rsynced `.python-version` must name the same version:
 `uv sync --frozen` honours it and would otherwise replace the venv with that
-interpreter. A test here keeps `.python-version` at 3.15.2.
-Use uv 0.13.6 or newer for the 3.15.2 interpreter download. This configuration
+interpreter. A test here keeps `.python-version` at 3.15.3. The deploy
+installs 3.15.3 explicitly before the sync (ops-deploy django_site
+`app.install_python`), because no uv release can download it yet. This configuration
 update does not itself deploy the runtime to staging. To roll back, align the
 source requirement, source pin, and deployment configuration before redeploying.
 
