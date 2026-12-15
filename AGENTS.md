@@ -2,8 +2,11 @@
 
 ## Project Context
 
-This repository is for a self-hosted Django Chat site based on Django,
-Wagtail, and django-cast.
+This repository is the self-hosted Django Chat site based on Django, Wagtail,
+and django-cast (tracked from django-cast's `develop` branch via
+`[tool.uv.sources]` in `pyproject.toml`; `uv.lock` pins the commit). Current
+status, staging URLs and open work: `README.md` and
+`docs/implementation-status.md`.
 
 The planning source of truth is:
 
@@ -16,29 +19,65 @@ comments, account flows, Fediverse proxy routes, API endpoints, secrets, or
 deployment configuration unless a Django Chat-specific requirement says to do
 so.
 
+## Layout
+
+- `config/` - Django project; settings in `config/settings/` (`local` is the
+  `manage.py` default, `test` for pytest, `production` for deployments). Local
+  and test settings use SQLite.
+- `django_chat/` - apps `core`, `imports`, `show_notes`, `sponsor`; tests live
+  in each app's `tests/` package.
+- `docs/` - Markdown docs rendered with Zensical (`zensical.toml`).
+- `frontend/sandbox/` - frontend design sandbox; CSS conventions are in
+  `docs/css-architecture.md`.
+
 ## Commands And Tooling
 
-- Use `just --list` to discover available commands once the project scaffold
-  exists.
-- Use `just install` for dependency installation when available.
-- Use `just manage ...` for Django management commands when available.
-- Use `just test` for the Python test suite when available.
-- Python tests should use `pytest`.
-- Hook tooling may be `prek` or `pre-commit`; use whichever is configured in
-  the repo. Do not introduce both without a clear reason.
+Python is pinned to 3.15.3 (`.python-version`, `requires-python >=3.15.2,<3.16`);
+see `docs/local-development.md` for installing it with uv.
 
-If a command is not available yet because the project is still being
-scaffolded, add the missing command as part of the relevant implementation
+- `just --list` - discover recipes.
+- `just install` - `uv sync`.
+- `just manage ...` - Django management commands (`uv run python manage.py`).
+- `just test` - pytest (`config.settings.test`). Browser tests are opt-in:
+  `just test-browser` (sets `DJANGO_CHAT_BROWSER_TESTS=1`; needs
+  `uv run playwright install chromium` once).
+- `just lint` / `just format` / `just format-check` - Ruff (line length 100).
+- `just typecheck` - `ty check config django_chat manage.py`.
+- `just check` - lint, format check, typecheck, tests.
+- `just docs` / `just docs-build` / `just docs-check` - serve, build, and run
+  the CI docs gate for the Zensical site.
+- Hooks: this repo uses `prek` (`prek.toml`); run `uv run prek run --all-files`.
+  Do not add a second hook runner without a clear reason.
+- `just dev` runs the server against the staging S3/CloudFront media backend
+  (needs `sops`, `yq` and the ops-control staging secret);
+  `just runserver-local-media` uses local media.
+
+If a command needed for a slice does not exist yet, add it as part of that
 slice rather than inventing an unrelated workflow.
+
+CI (`.github/workflows/ci.yml`) is manual-only (`workflow_dispatch`); it runs
+the `just check` steps, the Chromium browser suite, `scripts/check_docs.py`,
+migrate checks on PostgreSQL and SQLite (plus `makemigrations --check`), and a
+`pip-audit` of the lock.
+
+## Deployment
+
+Staging deploys through the private ops-control repository (pyinfra); this
+repo has no deploy code of its own. `just deploy-staging` runs
+`just deploy-one django-chat staging` in ops-control (checkout next to this one
+or `OPS_CONTROL_DIR`; this checkout must be named `django-chat`). Production is
+not set up. Recipes `staging-manage`, `staging-import-episodes` and
+`staging-transcribe` act on the live staging host over SSH; see
+`docs/new-episode.md`, `docs/deployment.md` and `docs/operations-boundary.md`.
 
 ## Quality Gates
 
 Before considering implementation work complete, run the relevant quality
 gates:
 
-- `just test`
-- the configured hook runner (check which tool is configured before running;
-  do not assume a specific invocation)
+- `just check`
+- `uv run prek run --all-files`
+- `just docs-check` when docs change, `just test-browser` when UI/JS changes
 - any narrower checks documented for the current slice
 
 Do not claim work is ready to commit until tests are green and the configured
@@ -53,11 +92,9 @@ change when behavior, workflow, deployment, or user-facing usage changes.
 
 Before committing or handing off work:
 
-- Check whether README, setup docs, operational docs, or the PRD need updates.
-- Check whether a changelog or release-notes convention exists.
-- Update the relevant docs or changelog when they apply.
-- If no changelog/release-notes convention exists, state that explicitly in the
-  handoff instead of creating one casually.
+- Check whether README, `docs/` (setup, operations, implementation status), or
+  the planning document need updates.
+- Record notable changes in `CHANGELOG.md` under `## Unreleased`.
 
 ## Git And Commits
 
@@ -85,4 +122,5 @@ Never commit real secrets or environment-specific credentials, including:
 - SOPS keys or decrypted secret files
 
 Deployment secrets and private operations repositories must stay outside this
-shareable app repo unless the PRD is explicitly revised.
+shareable app repo unless the PRD is explicitly revised. The staging secret
+lives encrypted in ops-control (`secrets/staging/django-chat.yml`).

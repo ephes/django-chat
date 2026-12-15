@@ -15,7 +15,7 @@ admin at `https://djangochat.staging.django-cast.com/cms/`, and a
 Voxhelm-generated transcript demo at `/episodes/preview/transcript/`. GitHub Actions CI
 (`.github/workflows/ci.yml`) runs `just check`, a from-scratch `migrate` on
 PostgreSQL 17 and SQLite, a `pip-audit` of the lock, the full Chromium browser suite, and a strict rendered-docs
-build on every push. No production deployment has been performed. The planning source of truth is
+build when started manually (`workflow_dispatch`; it does not run on push). No production deployment has been performed. The planning source of truth is
 [`2026-04-18_django-chat_research.md`](2026-04-18_django-chat_research.md).
 
 ## Local Development
