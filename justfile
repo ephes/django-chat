@@ -5,6 +5,7 @@
 OPS_CONTROL_DIR := env_var_or_default("OPS_CONTROL_DIR", "../ops-control")
 DJANGO_CHAT_STAGING_SECRET_FILE := env_var_or_default("DJANGO_CHAT_STAGING_SECRET_FILE", OPS_CONTROL_DIR / "secrets/staging/django-chat.yml")
 SLOPSCOPE_SPEC := env_var_or_default("SLOPSCOPE_SPEC", "slopscope")
+DJANGO_CHAT_STAGING_SSH := env_var_or_default("DJANGO_CHAT_STAGING_SSH", "root@staging.wersdoerfer.de")
 
 default:
     @just --list
@@ -140,3 +141,102 @@ manage-staging-media *ARGS:
 
 runserver-staging-media *ARGS:
     just manage-staging-media runserver {{ARGS}}
+
+# New-episode workflow on staging: docs/new-episode.md.
+# Run manage.py in the deployed staging app. Example: just staging-manage showmigrations cast
+[positional-arguments]
+staging-manage *ARGS:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    {
+        printf 'set --'
+        printf ' %q' "$@"
+        printf '\n'
+        cat <<'REMOTE'
+    exec sudo -u django-chat bash -ec '
+        cd /home/django-chat/site
+        set -a; . ./.env; set +a
+        export DJANGO_SETTINGS_MODULE=config.settings.production
+        exec .venv/bin/python manage.py "$@"
+    ' bash "$@"
+    REMOTE
+    } | ssh -o BatchMode=yes "{{DJANGO_CHAT_STAGING_SSH}}" bash -s
+
+# Import new staging episodes: --guid <rss-guid> shows the plan; --apply backs up the DB and imports.
+[positional-arguments]
+staging-import-episodes *ARGS:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for arg in "$@"; do
+        if [[ "$arg" == "--apply" ]]; then
+            ops_control="{{absolute_path(OPS_CONTROL_DIR)}}"
+            if [[ ! -f "$ops_control/justfile" ]]; then
+                echo "No ops-control checkout at $ops_control (set OPS_CONTROL_DIR)" >&2
+                exit 1
+            fi
+            (cd "$ops_control" && just backup-django-chat-staging-db)
+            break
+        fi
+    done
+    "{{just_executable()}}" -f "{{justfile()}}" staging-manage import_django_chat_new_episodes "$@"
+
+# Transcribe a staging episode (Wagtail page ID), wait, then apply the speaker names.
+[positional-arguments]
+staging-transcribe EPISODE_ID:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [[ "$1" =~ ^[0-9]+$ ]] || { echo "EPISODE_ID must be the episode's Wagtail page ID" >&2; exit 2; }
+    unit="django-chat-transcript-$1"
+    remote() { ssh -o BatchMode=yes "{{DJANGO_CHAT_STAGING_SSH}}" "$@"; }
+    # The transient unit keeps running (and, when done, stays loaded) if this
+    # command or SSH is interrupted; rerunning this recipe then waits for that
+    # run instead of starting a second one.
+    current="$(remote systemctl show -p ActiveState --value "$unit")"
+    if [[ "$current" != active && "$current" != activating ]]; then
+        remote bash -s -- "$1" <<'REMOTE'
+    set -euo pipefail
+    unit="django-chat-transcript-$1"
+    systemctl stop "$unit" 2>/dev/null || true
+    systemctl reset-failed "$unit" 2>/dev/null || true
+    systemd-run --unit="$unit" --uid=django-chat --gid=django-chat \
+        --working-directory=/home/django-chat/site --property=RemainAfterExit=yes \
+        /bin/bash -ec 'set -a; . ./.env; set +a
+            export DJANGO_SETTINGS_MODULE=config.settings.production CAST_VOXHELM_POLL_TIMEOUT=7200
+            exec .venv/bin/python manage.py generate_transcripts --episode-id "$1"' bash "$1"
+    REMOTE
+        echo "Started $unit. A 70-minute episode takes about six minutes."
+    else
+        echo "$unit exists already ($current); waiting for it."
+    fi
+    # Wait for a terminal state. A failed SSH call says nothing about the unit,
+    # so it is retried rather than taken as the end of the run.
+    while :; do
+        status=0
+        props="$(remote systemctl show -p ActiveState -p SubState -p Result "$unit")" || status=$?
+        if [[ "$status" -eq 255 ]]; then
+            echo "Could not reach staging; retrying in 30 s." >&2
+            sleep 30
+            continue
+        elif [[ "$status" -ne 0 ]]; then
+            echo "systemctl show failed on staging (exit $status)." >&2
+            exit 1
+        fi
+        active="$(sed -n 's/^ActiveState=//p' <<<"$props")"
+        sub="$(sed -n 's/^SubState=//p' <<<"$props")"
+        result="$(sed -n 's/^Result=//p' <<<"$props")"
+        case "$active/$sub" in
+            active/exited | failed/*) break ;;
+            active/* | activating/* | reloading/* | deactivating/*) sleep 30 ;;
+            *)
+                echo "$unit is $active/$sub: it did not run or its state is lost." >&2
+                exit 1
+                ;;
+        esac
+    done
+    remote journalctl -u "$unit" --no-pager -n 15 -o cat
+    if [[ "$active" != active || "$result" != success ]]; then
+        echo "Transcription failed ($active/$sub, result $result). See the journal above." >&2
+        exit 1
+    fi
+    remote "systemctl stop $unit" >/dev/null
+    "{{just_executable()}}" -f "{{justfile()}}" staging-manage apply_django_chat_speakers "$1"

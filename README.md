@@ -28,10 +28,9 @@ at 3.15.2), so install it from uv's newer catalog as described in
 [`docs/local-development.md`](docs/local-development.md) for the full local
 workflow, environment file expectations, tooling commands, and hook setup.
 
-The dependency lock uses Django 6.1.2 and Wagtail 8.1. Wagtail 8.1 supports
-Python 3.15; Django lists it from 6.1.3, so the locked Django release runs
-ahead of its official support. See the compatibility notes in the local
-development guide before changing the interpreter.
+The dependency lock uses Django 6.1.4 and Wagtail 8.1.1, both with official
+Python 3.15 support. See the compatibility notes in the local development
+guide before changing the interpreter.
 
 Frontend conventions — cascade-layer order, token naming, class naming, JS
 hooks, and Safari 16 `color-mix()` fallbacks — are documented in
@@ -207,6 +206,9 @@ rotate it only through the agreed secure channel.
 
 For the current shipped/open-work picture and the next-action target, see
 [`docs/implementation-status.md`](docs/implementation-status.md).
+
+To bring a newly published episode onto staging (import, guest, transcript
+with speaker names), follow [`docs/new-episode.md`](docs/new-episode.md).
 
 Episode contributor snippets and the diarized transcript speaker-label workflow
 (including the django-cast development source, migrations, Wagtail editor steps,

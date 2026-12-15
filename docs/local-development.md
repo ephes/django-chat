@@ -15,11 +15,12 @@ CI sets the same variable. Ruff and ty target Python 3.15.
 
 ### Framework And Python Compatibility
 
-The lock uses [Django 6.1.2](https://www.djangoproject.com/download/) and,
-since 2026-11-18, [Wagtail 8.1](https://docs.wagtail.org/en/stable/releases/8.1.html)
-(`>=8.1,<8.2`) with django-cast develop `e0c632ad`. The 2026-10-25 refresh had
-raised the minimum versions to Django 6.1.2 and Wagtail 8.0.1, which include
-security fixes.
+The lock uses [Django 6.1.4](https://www.djangoproject.com/download/) and
+[Wagtail 8.1.1](https://docs.wagtail.org/en/stable/releases/8.1.1.html)
+(`>=8.1,<8.2`) with django-cast develop `f6506c88` (since 2026-12-15; the
+django-cast refresh raised both to their December security releases). The
+2026-10-25 refresh had raised the minimum versions to Django 6.1.2 and
+Wagtail 8.0.1, which include security fixes.
 
 [Python 3.15.2](https://www.python.org/downloads/release/python-3152/)
 replaced 3.15.1 (October 21, 2026) in the October 29, 2026 update.
@@ -27,8 +28,8 @@ replaced 3.15.1 (October 21, 2026) in the October 29, 2026 update.
 lists Python 3.11 to 3.15 for Wagtail 8.1, the first release with formal 3.15
 support.
 [Django's compatibility table](https://docs.djangoproject.com/en/6.1/faq/install/)
-lists 3.15 support starting with Django 6.1.3, so the locked Django 6.1.2 runs
-ahead of its official support.
+lists 3.15 support starting with Django 6.1.3, which the locked Django 6.1.4
+includes.
 
 Keep `.python-version` and the Python version of ops-control's pyinfra
 `django_chat` site (`app.python`) aligned when upgrading the deployment

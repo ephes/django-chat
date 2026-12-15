@@ -8,6 +8,7 @@ nav = [
   ] },
   { "Deployment & operations" = [
     { "Deployment" = "deployment.md" },
+    { "Add a new episode" = "new-episode.md" },
     { "Operations boundary" = "operations-boundary.md" },
     { "Staging differences" = "staging-differences.md" },
     { "Host review guide" = "host-review-guide.md" },

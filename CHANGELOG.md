@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- Update django-cast to the develop commit `f6506c88` (0.2.71, from 0.2.69):
+  a guest whom diarization splits over several labels is now named from the
+  dominant label, and the transcript editor's passage review has a *Without a
+  speaker* filter. It brings cast migrations 0097 and 0098, Django 6.1.4 and
+  Wagtail 8.1.1 (security releases).
+- Add a step-by-step guide for bringing a new episode onto staging
+  (`docs/new-episode.md`) with three management commands and staging recipes:
+  `import_django_chat_new_episodes` imports the newest episodes only when they
+  match the given RSS GUIDs (`just staging-import-episodes`, `--apply` backs up
+  the database first); `prepare_django_chat_episode` assigns the guest (name
+  from the title, link from the show notes), Will Vincent and Carlton Gibson
+  and enables diarization; `apply_django_chat_speakers` publishes the speaker
+  names, reports passages without a speaker and the Wagtail review address, and
+  with `--seed-guest-voice-reference` seeds the guest's voice reference once
+  none is left. `just staging-manage` runs any management command in the
+  deployed staging app; `just staging-transcribe` transcribes an episode in a
+  transient systemd unit and applies the names.
 - Pin Python 3.15.3 (from 3.15.2) for local development, CI and deployment;
   the minimum stays 3.15.2 and the lock is unchanged. CI installs 3.15.3 from
   uv's download catalog at a fixed astral-sh/uv commit, since no uv release

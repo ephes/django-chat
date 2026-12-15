@@ -147,7 +147,13 @@ such a guest's segments uncertain, but they all sit on one diarization label
 that matches no reference. When exactly one assigned visible contributor got no
 reference, exactly one label is tied to no known speaker, and every contributor
 with a reference has its own label, the uncertain segments on that label get the
-guest's name. Segments Voxhelm marks as mixed stay blank, as do all ambiguous
+guest's name. Since django-cast `f6506c88` (0.2.71), a guest split over several
+such labels is named from the label that holds at least 80 % of their speech
+(by the `seconds` of `raw_diarization_labels`); the small labels stay blank.
+The transcript editor's *Without a speaker* filter lists every passage still
+unnamed; resolve them all, because the transcript page shows an unnamed passage
+under the previous speaker. The full new-episode procedure is
+[Add a new episode](new-episode.md). Segments Voxhelm marks as mixed stay blank, as do all ambiguous
 cases: two or more guests without a reference, an audio used by more than one
 episode, or a label vote that is not clear. Editor corrections saved in the
 panel win over the rule. The label map comes from Voxhelm's
