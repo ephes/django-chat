@@ -116,7 +116,9 @@ the diarization labels, and the Wagtail address for the review. Confident
 voice matches name the hosts. A guest without a voice reference is named
 from the diarization label that holds most of the speech no host is tied to
 (django-cast's guest rule). Short passages, interjections and turn changes
-stay without a speaker.
+stay without a speaker. The label lines show Voxhelm's voice match, so a
+guest without a voice reference appears there as "no known speaker" even
+when the passage counts above already carry the guest's name.
 
 ## 5. Review the passages without a speaker
 
