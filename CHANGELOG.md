@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Update django-cast from `f6506c88` to `ba808d1c` (both 0.2.71). The editor
+  and legacy video upload endpoints now handle files spooled to disk without
+  returning HTTP 500. No database migration is needed.
 - Update django-cast to the develop commit `f6506c88` (0.2.71, from 0.2.69):
   a guest whom diarization splits over several labels is now named from the
   dominant label, and the transcript editor's passage review has a *Without a

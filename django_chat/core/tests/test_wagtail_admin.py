@@ -4,13 +4,28 @@ import pytest
 from cast.models import Episode, Podcast
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
+from django.test.utils import override_settings
 from django.urls import reverse
 from django.utils import timezone
 from wagtail.models import Page
 
 from django_chat.core.apps import PODCAST_ADMIN_DEFAULT_ORDERING
 from django_chat.imports.import_sample import import_django_chat_sample
+
+
+@pytest.mark.django_db
+@override_settings(FILE_UPLOAD_MAX_MEMORY_SIZE=0)
+def test_disk_backed_video_reaches_form_validation(admin_client: Client) -> None:
+    # A disk-backed upload used to fail during form construction, before validation.
+    response = admin_client.post(
+        reverse("cast:api:editor_media_videos"),
+        {"title": "Trailer", "original": SimpleUploadedFile("trailer.txt", b"invalid")},
+    )
+
+    assert response.status_code == 400
+    assert "original" in response.json()["errors"]
 
 
 def test_episode_editor_exposes_comments_enabled_toggle() -> None:

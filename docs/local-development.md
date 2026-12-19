@@ -17,8 +17,10 @@ CI sets the same variable. Ruff and ty target Python 3.15.
 
 The lock uses [Django 6.1.4](https://www.djangoproject.com/download/) and
 [Wagtail 8.1.1](https://docs.wagtail.org/en/stable/releases/8.1.1.html)
-(`>=8.1,<8.2`) with django-cast develop `f6506c88` (since 2026-12-15; the
-django-cast refresh raised both to their December security releases). The
+(`>=8.1,<8.2`) with django-cast develop `ba808d1c` (0.2.71). This revision
+fixes video uploads that Django spools to disk above
+`FILE_UPLOAD_MAX_MEMORY_SIZE` (2.5 MB by default). The December 15 refresh
+raised both frameworks to their December security releases. The
 2026-10-25 refresh had raised the minimum versions to Django 6.1.2 and
 Wagtail 8.0.1, which include security fixes.
 
