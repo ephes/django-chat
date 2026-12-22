@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Update django-cast on develop from `5b609cfe` to `3134014e` (0.2.71). It is
+  restructured inside; pages, feeds and the API stay the same. A feed whose
+  podcast is deleted while it is being built answers 404 instead of 500. No
+  database migration is needed.
 - Production settings write every request that fails with HTTP 500 to the
   service's journal. Until now such errors were logged nowhere. The entry has
   the path without the query string, the exception class and the code lines;

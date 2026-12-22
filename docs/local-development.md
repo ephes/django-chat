@@ -17,7 +17,7 @@ CI sets the same variable. Ruff and ty target Python 3.15.
 
 The lock uses [Django 6.1.4](https://www.djangoproject.com/download/) and
 [Wagtail 8.1.1](https://docs.wagtail.org/en/stable/releases/8.1.1.html)
-(`>=8.1,<8.2`) with django-cast develop `5b609cfe` (0.2.71). The editor API
+(`>=8.1,<8.2`) with django-cast develop `3134014e` (0.2.71). The editor API
 supports creating contributors by slug. A diarization probe without a file
 no longer blocks the following audio upload. The lock also retains the fix
 for video uploads that Django spools to disk above
