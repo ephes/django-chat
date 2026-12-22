@@ -317,7 +317,9 @@ def fake_catalog(*guids: str, detail: bool = True) -> Any:
         )
         for guid in guids
     ]
-    return SimpleNamespace(source_data=SimpleNamespace(episodes=episodes))
+    return SimpleNamespace(
+        source_data=SimpleNamespace(episodes=episodes), failed_podcast_requests=()
+    )
 
 
 @pytest.fixture()
@@ -364,7 +366,13 @@ def test_import_new_episodes_refuses_another_selection(catalog_calls: dict[str, 
     catalog_calls["catalog"] = fake_catalog("a", detail=False)
     with pytest.raises(CommandError, match="Simplecast detail record is missing"):
         run("import_django_chat_new_episodes", "--guid", "a")
+    catalog_calls["catalog"] = fake_catalog("a")
+    catalog_calls["catalog"].failed_podcast_requests = ("site", "distribution channels")
+    for options in ([], ["--apply"]):
+        with pytest.raises(CommandError, match="failed: site, distribution channels"):
+            run("import_django_chat_new_episodes", "--guid", "a", *options)
     assert "import" not in catalog_calls
+    assert "dry_run" not in catalog_calls
 
 
 def test_import_new_episodes_refuses_abbreviated_apply(catalog_calls: dict[str, Any]) -> None:

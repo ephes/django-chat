@@ -24,7 +24,12 @@ from django_chat.imports.import_sample import (
     ImportSourceData,
     load_sample_source_data,
 )
-from django_chat.imports.models import EpisodeAudioImportMetadata, EpisodeSourceMetadata
+from django_chat.imports.models import (
+    EpisodeAudioImportMetadata,
+    EpisodeSourceMetadata,
+    PodcastSourceLink,
+    PodcastSourceMetadata,
+)
 from django_chat.imports.source_data import (
     RSS_FEED_URL,
     SIMPLECAST_DISTRIBUTION_CHANNELS_URL,
@@ -96,6 +101,196 @@ def test_live_catalog_loader_falls_back_to_rss_when_simplecast_is_unavailable() 
     assert catalog.fetch_summary.simplecast_list_episode_count == 0
     assert len(catalog.source_data.episodes) == 2
     assert all(episode.simplecast is None for episode in catalog.source_data.episodes)
+    assert catalog.episode_list_failed
+    assert catalog.failed_podcast_requests == ("podcast",)
+    assert not catalog.source_data.podcast_complete
+
+
+EPISODE_LIST = f"{SIMPLECAST_EPISODES_URL}*"
+EPISODE_DETAILS = "https://api.simplecast.com/episodes/episode-*"
+SITE = "https://api.simplecast.com/sites/site-id"
+SECOND_PAGE = "https://api.simplecast.com/page-2"
+
+
+def _load_with_outage(*broken: str, **kwargs: Any) -> CatalogSourceData:
+    return load_live_catalog_source_data(
+        max_episodes=3,
+        simplecast_page_size=2,
+        text_fetcher=lambda _url, _timeout: _rss_xml(3),
+        json_fetcher=OutageJsonFetcher(*broken),
+        **kwargs,
+    )
+
+
+def _episode_state() -> tuple[list[Any], list[Any]]:
+    return (
+        [
+            {**row, "body": str(row["body"])}
+            for row in Episode.objects.order_by("pk").values("slug", "title", "body", "keywords")
+        ],
+        [
+            {name: value for name, value in row.items() if name != "last_imported_at"}
+            for row in EpisodeSourceMetadata.objects.order_by("pk").values()
+        ],
+    )
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("broken", "max_pages", "kept"),
+    [
+        (EPISODE_LIST, None, 3),
+        (SECOND_PAGE, None, 1),
+        (EPISODE_DETAILS, None, 3),
+        ("", 1, 1),
+    ],
+)
+def test_missing_simplecast_data_leaves_known_episodes_unchanged(
+    broken: str, max_pages: int | None, kept: int, tmp_path: Path
+) -> None:
+    with override_settings(MEDIA_ROOT=tmp_path):
+        import_django_chat_catalog(
+            _load_with_outage(), copy_audio=True, audio_downloader=FakeStreamingAudioDownloader()
+        )
+        before = _episode_state()
+
+        result = import_django_chat_catalog(
+            _load_with_outage(broken, simplecast_max_pages=max_pages),
+            copy_audio=True,
+            audio_downloader=FailingStreamingAudioDownloader(),
+        ).import_result
+
+    assert _episode_state() == before
+    assert len(result.episodes_kept) == kept
+    assert "catalog-episode-1" in result.episodes_kept
+    assert (result.audio_copied, result.audio_skipped) == (0, 3)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("simplecast_audio_file_url", "https://cdn.simplecast.test/3.mp3"),
+        ("audio_file_size", 1234),
+        ("simplecast_long_description_html", "<p>Notes</p>"),
+        ("simplecast_transcript_html", "<p>Transcript</p>"),
+    ],
+)
+def test_any_stored_detail_field_protects_from_a_list_copy(field: str, value: Any) -> None:
+    import_django_chat_catalog(_load_with_outage(EPISODE_DETAILS))
+    EpisodeSourceMetadata.objects.filter(episode_number=3).update(**{field: value})
+
+    result = import_django_chat_catalog(_load_with_outage(EPISODE_DETAILS)).import_result
+
+    assert result.episodes_kept == ("catalog-episode-3",)
+    assert getattr(EpisodeSourceMetadata.objects.get(episode_number=3), field) == value
+
+
+@pytest.mark.django_db
+def test_known_episode_without_stored_simplecast_data_still_follows_the_source() -> None:
+    first = import_django_chat_catalog(_load_with_outage(EPISODE_LIST)).import_result
+    assert first.episodes_created == 3
+
+    # List data is more than RSS alone, and the detail record more than both.
+    listed = import_django_chat_catalog(_load_with_outage(EPISODE_DETAILS)).import_result
+    assert listed.episodes_kept == ()
+    assert Episode.objects.filter(slug="catalog-episode-3").exists()
+    complete = import_django_chat_catalog(_load_with_outage()).import_result
+    assert complete.episodes_kept == ()
+    metadata = EpisodeSourceMetadata.objects.get(episode_number=3)
+    assert metadata.simplecast_audio_file_url == "https://cdn.simplecast.test/3.mp3"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "broken", [SITE, SIMPLECAST_DISTRIBUTION_CHANNELS_URL, SIMPLECAST_PODCAST_URL]
+)
+def test_failed_podcast_request_keeps_links_and_podcast_data(broken: str) -> None:
+    import_django_chat_catalog(_load_with_outage())
+    podcast_metadata = PodcastSourceMetadata.objects.values().get()
+    links = list(PodcastSourceLink.objects.order_by("pk").values())
+    assert len(links) == 2
+
+    catalog = _load_with_outage(broken)
+    result = import_django_chat_catalog(catalog).import_result
+
+    assert len(catalog.failed_podcast_requests) == 1
+    assert PodcastSourceMetadata.objects.values().get() == podcast_metadata
+    assert list(PodcastSourceLink.objects.order_by("pk").values()) == links
+    assert len(result.source_links) == 2
+
+
+@pytest.mark.django_db
+def test_complete_answer_without_links_still_removes_them() -> None:
+    import_django_chat_catalog(_load_with_outage())
+    catalog = _load_with_outage()
+
+    import_django_chat_catalog(
+        replace(catalog, source_data=replace(catalog.source_data, source_links=()))
+    )
+
+    assert not PodcastSourceLink.objects.exists()
+
+
+@pytest.mark.django_db
+def test_import_catalog_management_command_reports_simplecast_outages(monkeypatch: Any) -> None:
+    broken: list[str] = []
+    monkeypatch.setattr(
+        "django_chat.imports.management.commands.import_django_chat_catalog."
+        "load_live_catalog_source_data",
+        lambda **_kwargs: _load_with_outage(*broken),
+    )
+    call_command("import_django_chat_catalog", stdout=StringIO())
+    before = _episode_state()
+
+    broken[:] = [SECOND_PAGE]
+    for options in ([], ["--dry-run"]):
+        with pytest.raises(CommandError, match="episode list could not be fetched"):
+            call_command("import_django_chat_catalog", *options, stdout=StringIO())
+
+    broken[:] = [SITE, EPISODE_DETAILS]
+    for options in ([], ["--dry-run"]):
+        stdout = StringIO()
+        call_command("import_django_chat_catalog", *options, stdout=stdout)
+        assert "Simplecast requests failed: site." in stdout.getvalue()
+        assert "3 known episode(s) left unchanged" in stdout.getvalue()
+    assert _episode_state() == before
+
+
+@pytest.mark.django_db
+def test_reimport_keeps_podcast_page_saved_in_wagtail() -> None:
+    import_django_chat_catalog(_load_with_outage(SECOND_PAGE))
+    podcast = cast(Any, Podcast.objects.get())
+    Podcast.objects.filter(pk=podcast.pk).update(description="Changed without a revision")
+    import_django_chat_catalog(_load_with_outage())
+    podcast.refresh_from_db()
+    assert podcast.description == "Django Chat source feed"
+
+    edited = {
+        "title": "Edited title",
+        "description": "Edited description",
+        "subtitle": "Edited subtitle",
+        "search_description": "Edited summary",
+        "author": "Edited author",
+        "email": "editor@example.com",
+        "keywords": "edited, keywords",
+        "itunes_categories": '{"Education": []}',
+        "explicit": 1,
+    }
+    for name, value in edited.items():
+        setattr(podcast, name, value)
+    podcast.next_episode_number = 2
+    podcast.save_revision().publish()
+    PodcastSourceMetadata.objects.update(source_title="stale")
+
+    import_django_chat_catalog(_load_with_outage())
+
+    podcast.refresh_from_db()
+    assert {name: getattr(podcast, name) for name in edited} == edited
+    assert not podcast.has_unpublished_changes
+    # Numbering and source metadata still follow the import.
+    assert podcast.next_episode_number == 4
+    assert PodcastSourceMetadata.objects.get().source_title == "Django Chat"
 
 
 @pytest.mark.django_db
@@ -338,6 +533,22 @@ class ConcurrentDetailJsonFetcher(FakeCatalogJsonFetcher):
         return super().__call__(source_url, _timeout)
 
 
+class OutageJsonFetcher(FakeCatalogJsonFetcher):
+    """Fail the given URLs; a trailing ``*`` matches a prefix."""
+
+    def __init__(self, *broken: str) -> None:
+        super().__init__()
+        self.broken = broken
+
+    def __call__(self, source_url: str, _timeout: float) -> dict[str, Any]:
+        if any(
+            source_url.startswith(url[:-1]) if url.endswith("*") else source_url == url
+            for url in self.broken
+        ):
+            raise OSError(source_url)
+        return super().__call__(source_url, _timeout)
+
+
 class FailingJsonFetcher:
     def __call__(self, source_url: str, _timeout: float) -> dict[str, Any]:
         raise OSError(source_url)
@@ -472,7 +683,7 @@ def _episode_page_payload(
 
 
 def _episode_payload(number: int, *, source_kind: str) -> dict[str, Any]:
-    return {
+    payload = {
         "href": f"https://api.simplecast.com/episodes/episode-{number}",
         "id": f"episode-{number}",
         "guid": _guid(number),
@@ -488,6 +699,11 @@ def _episode_payload(number: int, *, source_kind: str) -> dict[str, Any]:
         "status": "published",
         "is_explicit": False,
     }
+    if source_kind == "list":
+        # As in the live API, only the detail record has these fields.
+        for name in ("long_description", "audio_file_url", "audio_file_size"):
+            del payload[name]
+    return payload
 
 
 def _guid(number: int) -> str:

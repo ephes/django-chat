@@ -54,6 +54,9 @@ class Command(BaseCommand):
             for episode in episodes
         ):
             raise CommandError("A Simplecast detail record is missing. Retry the fetch.")
+        if catalog.failed_podcast_requests:
+            failed = ", ".join(catalog.failed_podcast_requests)
+            raise CommandError(f"Simplecast requests failed: {failed}. Retry the fetch.")
         for episode in episodes:
             self.stdout.write(f"{episode.rss_guid} {episode.title}")
         if not options["apply"]:

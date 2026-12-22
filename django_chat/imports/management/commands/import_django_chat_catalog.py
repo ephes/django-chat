@@ -82,6 +82,12 @@ class Command(BaseCommand):
             simplecast_page_size=int(options["simplecast_page_size"]),
             simplecast_max_pages=options["simplecast_max_pages"],
         )
+        if catalog_source.episode_list_failed:
+            msg = (
+                "The Simplecast episode list could not be fetched completely. "
+                "Nothing was imported; retry later."
+            )
+            raise CommandError(msg)
         plan = build_import_plan(catalog_source.source_data)
 
         self.stdout.write(
@@ -100,8 +106,18 @@ class Command(BaseCommand):
             f"source_audio_bytes={plan.source_audio_byte_size or 0}."
         )
 
+        if catalog_source.failed_podcast_requests:
+            self.stdout.write(
+                self.style.WARNING(
+                    "Simplecast requests failed: "
+                    f"{', '.join(catalog_source.failed_podcast_requests)}. An already imported "
+                    "podcast page, its source metadata and its links stay unchanged."
+                )
+            )
+
         if options["dry_run"]:
             dry_run_plan = dry_run_catalog_import(catalog_source)
+            self._report_kept_episodes(dry_run_plan.episodes_kept)
             self.stdout.write(
                 self.style.SUCCESS(
                     "Dry-run catalog import rolled back: "
@@ -130,6 +146,17 @@ class Command(BaseCommand):
                 f"source_links={len(imported.source_links)}, "
                 f"audio_created={imported.audio_created}, "
                 f"audio_copied={imported.audio_copied}, "
-                f"audio_skipped={imported.audio_skipped}."
+                f"audio_skipped={imported.audio_skipped}, "
+                f"episodes_kept={len(imported.episodes_kept)}."
             )
         )
+        self._report_kept_episodes(imported.episodes_kept)
+
+    def _report_kept_episodes(self, slugs: tuple[str, ...]) -> None:
+        if slugs:
+            self.stdout.write(
+                self.style.WARNING(
+                    f"{len(slugs)} known episode(s) left unchanged because Simplecast data "
+                    f"stored earlier was missing this time: {', '.join(slugs)}"
+                )
+            )

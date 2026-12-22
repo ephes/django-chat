@@ -72,6 +72,10 @@ class CatalogSourceFetchSummary:
 class CatalogSourceData:
     source_data: ImportSourceData
     fetch_summary: CatalogSourceFetchSummary
+    # Failed Simplecast requests: podcast-level ones by name, and whether the
+    # episode list ended early because a page could not be fetched.
+    failed_podcast_requests: tuple[str, ...] = ()
+    episode_list_failed: bool = False
 
 
 @dataclass(frozen=True)
@@ -110,6 +114,7 @@ def load_live_catalog_source_data(
     if max_episodes:
         rss_podcast = _replace_rss_episodes(rss_podcast, rss_episodes)
 
+    failed_podcast_requests: list[str] = []
     try:
         simplecast_podcast = parse_simplecast_podcast(
             fetch_json(SIMPLECAST_PODCAST_URL, timeout),
@@ -123,14 +128,21 @@ def load_live_catalog_source_data(
         json.JSONDecodeError,
     ):
         simplecast_podcast = _fallback_simplecast_podcast(rss_podcast)
+        failed_podcast_requests.append("podcast")
 
     simplecast_site = _load_simplecast_site(simplecast_podcast, fetch_json, timeout=timeout)
+    if simplecast_site is None:
+        simplecast_site = _empty_simplecast_site(simplecast_podcast)
+        failed_podcast_requests.append("site")
     distribution_links = _load_distribution_links(
         simplecast_podcast,
         fetch_json,
         timeout=timeout,
     )
-    pages = _load_simplecast_episode_pages(
+    if distribution_links is None:
+        distribution_links = ()
+        failed_podcast_requests.append("distribution channels")
+    pages, episode_list_failed = _load_simplecast_episode_pages(
         fetch_json,
         timeout=timeout,
         max_episodes=max_episodes,
@@ -159,6 +171,7 @@ def load_live_catalog_source_data(
         simplecast_site=simplecast_site,
         source_links=source_links,
         episodes=merge_episode_sources(rss_podcast.episodes, simplecast_episodes),
+        podcast_complete=not failed_podcast_requests,
     )
     return CatalogSourceData(
         source_data=source_data,
@@ -169,6 +182,8 @@ def load_live_catalog_source_data(
             simplecast_page_count=len(pages),
             source_link_count=len(source_links),
         ),
+        failed_podcast_requests=tuple(failed_podcast_requests),
+        episode_list_failed=episode_list_failed,
     )
 
 
@@ -197,15 +212,9 @@ def import_django_chat_catalog(
             metadata,
             audio_downloader=audio_downloader,
         )
-        result = SampleImportResult(
-            podcast=result.podcast,
-            podcast_metadata=result.podcast_metadata,
-            source_links=result.source_links,
-            episodes=result.episodes,
-            episode_metadata=result.episode_metadata,
+        result = replace(
+            result,
             audio_metadata=tuple(item.audio_metadata for item in audio_results),
-            podcast_created=result.podcast_created,
-            episodes_created=result.episodes_created,
             audio_created=sum(1 for item in audio_results if item.audio_created),
             audio_copied=sum(1 for item in audio_results if item.file_copied),
             audio_skipped=sum(1 for item in audio_results if not item.file_copied),
@@ -231,6 +240,7 @@ def dry_run_catalog_import(catalog_source: CatalogSourceData) -> ImportPlan:
         merged_episode_count=len(result.episodes),
         source_link_count=source_plan.source_link_count,
         source_audio_byte_size=source_plan.source_audio_byte_size,
+        episodes_kept=result.episodes_kept,
     )
 
 
@@ -311,7 +321,8 @@ def _load_simplecast_site(
     json_fetcher: JsonFetcher,
     *,
     timeout: float,
-) -> SimplecastSite:
+) -> SimplecastSite | None:
+    """Return the site, empty when the podcast has none, None when the request failed."""
     if not podcast.site_api_url:
         return _empty_simplecast_site(podcast)
     try:
@@ -326,7 +337,7 @@ def _load_simplecast_site(
         TypeError,
         json.JSONDecodeError,
     ):
-        return _empty_simplecast_site(podcast)
+        return None
 
 
 def _load_distribution_links(
@@ -334,7 +345,8 @@ def _load_distribution_links(
     json_fetcher: JsonFetcher,
     *,
     timeout: float,
-) -> tuple[SourceLink, ...]:
+) -> tuple[SourceLink, ...] | None:
+    """Return the distribution links, or None when the request failed."""
     if not podcast.distribution_channels_url:
         return ()
     try:
@@ -348,7 +360,7 @@ def _load_distribution_links(
         TypeError,
         json.JSONDecodeError,
     ):
-        return ()
+        return None
 
 
 def _load_simplecast_episode_pages(
@@ -358,7 +370,8 @@ def _load_simplecast_episode_pages(
     max_episodes: int | None,
     page_size: int,
     max_pages: int | None,
-) -> tuple[SimplecastEpisodePage, ...]:
+) -> tuple[tuple[SimplecastEpisodePage, ...], bool]:
+    """Return the fetched list pages and whether a page request failed."""
     query = {
         "limit": min(page_size, max_episodes) if max_episodes else page_size,
         "private": "false",
@@ -383,13 +396,13 @@ def _load_simplecast_episode_pages(
             TypeError,
             json.JSONDecodeError,
         ):
-            break
+            return tuple(pages), True
         pages.append(page)
         episode_count += len(page.episodes)
         if max_episodes is not None and episode_count >= max_episodes:
             break
         next_url = page.next_url
-    return tuple(pages)
+    return tuple(pages), False
 
 
 def _load_simplecast_episode_details(

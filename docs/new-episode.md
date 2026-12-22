@@ -60,7 +60,10 @@ The plan prints GUID and title of each episode and the import plan; nothing is
 written. `--apply` first takes a staging database backup through ops-control
 (`just backup-django-chat-staging-db`), then imports the episode with its show
 notes and copies the MP3. Both stop if the newest feed entries are not exactly
-the given GUIDs or a Simplecast detail record is missing.
+the given GUIDs, a Simplecast detail record is missing, or a Simplecast
+request for the podcast, its site or its distribution channels failed. Wait a
+few minutes and run the command again. The import does not change a podcast
+page that was saved in Wagtail.
 
 **Check:** the titles in the plan are the episodes you expect.
 

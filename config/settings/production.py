@@ -1,5 +1,7 @@
 """Production deployment settings for Django Chat."""
 
+from pathlib import Path
+
 from .base import *  # noqa: F403
 from .base import ROOT_DIR, env
 
@@ -44,6 +46,10 @@ CACHES = {
         "LOCATION": env("DJANGO_CACHE_LOCATION", default=str(ROOT_DIR / "cache")),
     },
 }
+# With the file-based cache django-cast cannot release a finished upload's
+# reservation, so the same person would be refused for up to two hours. A file
+# lock shared by all workers ends with the upload.
+CAST_MEDIA_UPLOAD_LOCK_DIR = str(Path(CACHES["default"]["LOCATION"]) / "upload-locks")
 
 # Transcript speaker labels are editorial content.  The django-cast player
 # endpoint is cacheable by default, which is useful for stable public sites but

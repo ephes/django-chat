@@ -7,7 +7,7 @@ from typing import Any
 from django.db import transaction
 from django.utils.html import strip_tags
 
-from django_chat.imports.revision_sync import DivergentDraft, sync_latest_revision
+from django_chat.imports.revision_sync import sync_latest_revision
 from django_chat.imports.show_notes import (
     neutralize_unsafe_html,
     sanitize_show_note_html,
@@ -58,7 +58,8 @@ class ShowNoteRepairResult:
     support_copy_sections_restored: int = 0
     raw_markdown_like_episodes: int = 0
     items: tuple[EpisodeShowNoteRepair, ...] = field(default_factory=tuple)
-    divergent_drafts: tuple[DivergentDraft, ...] = field(default_factory=tuple)
+    # Pages saved in Wagtail that differ from the source; reported, never written.
+    editor_owned: tuple[EpisodeShowNoteRepair, ...] = field(default_factory=tuple)
 
 
 def repair_imported_episode_show_notes(
@@ -69,6 +70,9 @@ def repair_imported_episode_show_notes(
     collect_items: bool = True,
 ) -> ShowNoteRepairResult:
     """Repair imported episode bodies and summary metadata.
+
+    An episode with a Wagtail revision belongs to its editor, as on import: it
+    is only reported when it differs from the source.
 
     The model classes are passed in so Django migrations can call the same
     logic with historical ORM models while the management command uses runtime
@@ -103,7 +107,7 @@ def _repair_queryset(
     support_copy_sections_restored = 0
     raw_markdown_like_episodes = 0
     items: list[EpisodeShowNoteRepair] = []
-    divergent_drafts: list[DivergentDraft] = []
+    editor_owned: list[EpisodeShowNoteRepair] = []
 
     for metadata in queryset.iterator(chunk_size=100):
         episodes_scanned += 1
@@ -120,19 +124,6 @@ def _repair_queryset(
             and current_search_description != desired_search_description
         )
 
-        if body_report.changed:
-            body_rows_changed += 1
-        if search_description_changed:
-            search_description_rows_changed += 1
-        source_detail_blocks_restored += body_report.source_detail_blocks_restored
-        implicit_link_lists_converted += body_report.implicit_link_lists_converted
-        implicit_link_list_headings_hidden += body_report.implicit_link_list_headings_hidden
-        implicit_link_list_headings_added += body_report.implicit_link_list_headings_added
-        implicit_link_lists_skipped += body_report.implicit_link_lists_skipped
-        support_copy_sections_restored += body_report.support_copy_sections_restored
-        if body_report.raw_markdown_like:
-            raw_markdown_like_episodes += 1
-
         item = EpisodeShowNoteRepair(
             episode_pk=episode.pk,
             slug=getattr(episode, "slug", ""),
@@ -147,6 +138,24 @@ def _repair_queryset(
             support_copy_sections_restored=body_report.support_copy_sections_restored,
             raw_markdown_like=body_report.raw_markdown_like,
         )
+        if getattr(episode, "latest_revision_id", None) is not None:
+            if item.body_changed or item.search_description_changed:
+                editor_owned.append(item)
+            continue
+
+        if body_report.changed:
+            body_rows_changed += 1
+        if search_description_changed:
+            search_description_rows_changed += 1
+        source_detail_blocks_restored += body_report.source_detail_blocks_restored
+        implicit_link_lists_converted += body_report.implicit_link_lists_converted
+        implicit_link_list_headings_hidden += body_report.implicit_link_list_headings_hidden
+        implicit_link_list_headings_added += body_report.implicit_link_list_headings_added
+        implicit_link_lists_skipped += body_report.implicit_link_lists_skipped
+        support_copy_sections_restored += body_report.support_copy_sections_restored
+        if body_report.raw_markdown_like:
+            raw_markdown_like_episodes += 1
+
         if collect_items and item.has_reportable_action:
             items.append(item)
 
@@ -158,14 +167,6 @@ def _repair_queryset(
                 update_fields["search_description"] = desired_search_description
             if update_fields:
                 Episode.objects.filter(pk=episode.pk).update(**update_fields)
-                for field_name, value in update_fields.items():
-                    setattr(episode, field_name, value)
-            # Keep the latest revision in step so the next Publish does not
-            # revert the repair. Source-based repairs are not replayed onto
-            # editor drafts; those are only reported.
-            _outcome, draft = sync_latest_revision(episode, fields=("body", "search_description"))
-            if draft is not None:
-                divergent_drafts.append(draft)
 
     return ShowNoteRepairResult(
         episodes_scanned=episodes_scanned,
@@ -179,7 +180,7 @@ def _repair_queryset(
         support_copy_sections_restored=support_copy_sections_restored,
         raw_markdown_like_episodes=raw_markdown_like_episodes,
         items=tuple(items),
-        divergent_drafts=tuple(divergent_drafts),
+        editor_owned=tuple(editor_owned),
     )
 
 

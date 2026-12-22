@@ -347,6 +347,47 @@ def test_production_settings_import_with_explicit_environment() -> None:
     ]
 
 
+def test_production_allows_a_second_upload_right_after_the_first(tmp_path: Path) -> None:
+    cache_dir = tmp_path / "cache"
+    env = {
+        "PATH": os.environ["PATH"],
+        "DJANGO_READ_DOT_ENV_FILE": "False",
+        "DJANGO_" + "SECRET_KEY": "test-value",
+        "DJANGO_ALLOWED_HOSTS": "django-chat.example.invalid,localhost",
+        "DJANGO_SETTINGS_MODULE": "config.settings.production",
+        "DJANGO_CHAT_MEDIA_STORAGE_BACKEND": "filesystem",
+        "DJANGO_CACHE_LOCATION": str(cache_dir),
+        "DATABASE_URL": "sqlite:///:memory:",
+    }
+    code = """
+import django
+django.setup()
+from types import SimpleNamespace
+from cast.media_ingest import MediaUploadInProgress, upload_lock
+user = SimpleNamespace(pk=1)
+with upload_lock(user):
+    try:
+        with upload_lock(user):
+            print("parallel upload admitted")
+    except MediaUploadInProgress:
+        print("parallel upload refused")
+with upload_lock(user):
+    print("next upload admitted")
+"""
+
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        check=True,
+        cwd=ROOT_DIR,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.stdout.splitlines() == ["parallel upload refused", "next upload admitted"]
+    assert len(list((cache_dir / "upload-locks").glob("*.lock"))) == 1
+
+
 @pytest.mark.parametrize(
     ("disable_cache", "middleware_enabled"),
     [(None, "False"), ("false", "False"), ("true", "True")],

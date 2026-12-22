@@ -239,6 +239,15 @@ restored:
      - support-copy sections restored from source detail;
      - raw Markdown-like bodies converted or still reportable;
      - per-episode slug, title, and action when verbose.
+   - Episodes that were saved in Wagtail (any page revision exists) belong to
+     their editor, as on import. The command never changes them, neither the
+     live row nor a revision, and does not count them. It lists those
+     whose live page differs from the source so that an editor can review them.
+     `sync_django_chat_episode_revisions` reports drafts that differ from the
+     live page.
+   - A fresh import reports 0 changes: link lists written by the repair and
+     link lists saved by Wagtail count as equal although they are serialized
+     differently.
    - These are action counters for rows that need repair. Intentionally
      preserved complex source lists should not keep reporting as skipped after
      the stored body matches the desired source-derived detail block.
@@ -330,8 +339,8 @@ restored:
    `django_chat/imports/show_note_backfill.py`, and any future data migration)
    must keep the latest revision in step via
    `django_chat.imports.revision_sync.sync_latest_revision`. The repair command
-   (`repair_django_chat_show_notes --write`) does this and lists episodes whose
-   pending draft it did not repair. To audit or re-run the revision alignment on
+   (`repair_django_chat_show_notes --write`) does not need this: it only writes
+   episodes without a revision. To audit or re-run the revision alignment on
    its own:
 
    ```sh

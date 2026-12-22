@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- Keep stored data when Simplecast fails during an import. A missing episode
+  list or detail record no longer gives known episodes a new address, empties
+  their source metadata or copies their audio again, and a failed podcast,
+  site or distribution-channel request no longer deletes the menu, social and
+  app links. `import_django_chat_catalog` stops when the episode list is
+  incomplete and names the episodes it left unchanged (`episodes_kept`);
+  `import_django_chat_new_episodes` stops on any of these failures.
+- Imports leave a podcast page that was saved in Wagtail unchanged, as they
+  already do for episode pages; only the automatic episode numbering still runs.
+- `repair_django_chat_show_notes` no longer overwrites episodes that were saved
+  in Wagtail. It lists the ones that differ from the source, and it reports 0
+  changes right after an import instead of counting the two storage forms of a
+  link list as a difference.
+- Allow the next audio or video upload as soon as the previous one has
+  finished. Production settings now use a lock file (`upload-locks` in the
+  cache directory); before, the same person was refused for up to two hours.
 - Update django-cast on develop from `ba808d1c` to `b55e2c98` (0.2.71).
   A file-less audio probe in the editor API no longer causes HTTP 429 on
   the next upload. Editors with permission to add contributors can now

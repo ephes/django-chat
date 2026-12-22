@@ -640,6 +640,10 @@ def _stream_children_match_ignoring_ids(
 
 def _without_stream_ids(value: Any) -> Any:
     if isinstance(value, dict):
+        # A ListBlock child is stored bare by a repair and wrapped as
+        # {"type": "item", "value": ..., "id": ...} by Wagtail.
+        if value.get("type") == "item" and "value" in value:
+            return _without_stream_ids(value["value"])
         return {
             key: _without_stream_ids(child_value)
             for key, child_value in value.items()

@@ -95,6 +95,9 @@ class ImportSourceData:
     simplecast_site: SimplecastSite
     source_links: tuple[SourceLink, ...]
     episodes: tuple[EpisodeSourceData, ...]
+    # False when a request for the podcast, its site or its distribution
+    # channels failed: the podcast fields and links above are then incomplete.
+    podcast_complete: bool = True
 
 
 SampleSourceData = ImportSourceData
@@ -113,6 +116,9 @@ class SampleImportResult:
     audio_created: int
     audio_copied: int
     audio_skipped: int
+    # Slugs of known episodes left unchanged because the source returned less
+    # Simplecast data than is already stored.
+    episodes_kept: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -154,6 +160,7 @@ class ImportPlan:
     merged_episode_count: int
     source_link_count: int
     source_audio_byte_size: int | None
+    episodes_kept: tuple[str, ...] = ()
 
 
 def load_sample_source_data(
@@ -246,13 +253,21 @@ def import_django_chat_source_data(
             source_data.rss_podcast,
             source_data.simplecast_podcast,
         )
-        _update_podcast_page(podcast, source_data.rss_podcast, source_data.simplecast_podcast)
-        podcast_metadata = _update_podcast_metadata(
-            podcast,
-            source_data.rss_podcast,
-            source_data.simplecast_podcast,
-            source_data.simplecast_site,
-        )
+        podcast_metadata = PodcastSourceMetadata.objects.filter(
+            simplecast_podcast_id=source_data.simplecast_podcast.id
+        ).first()
+        if podcast_metadata is None or source_data.podcast_complete:
+            _update_podcast_page(podcast, source_data.rss_podcast, source_data.simplecast_podcast)
+            podcast_metadata = _update_podcast_metadata(
+                podcast,
+                source_data.rss_podcast,
+                source_data.simplecast_podcast,
+                source_data.simplecast_site,
+            )
+            source_links = _update_podcast_source_links(podcast_metadata, source_data.source_links)
+        else:
+            # A failed request is not an empty answer: keep what is stored.
+            source_links = tuple(cast(Any, podcast_metadata).source_links.all())
         if cover_image_downloader is not None:
             _ensure_podcast_cover_image(
                 podcast,
@@ -260,17 +275,23 @@ def import_django_chat_source_data(
                 cover_bytes,
                 artwork_objects,
             )
-        source_links = _update_podcast_source_links(podcast_metadata, source_data.source_links)
 
         episodes: list[Episode] = []
         episode_metadata: list[EpisodeSourceMetadata] = []
+        episodes_kept: list[str] = []
         episodes_created = 0
         for episode_source in source_data.episodes:
             episode, episode_created, existing_metadata = _get_or_create_episode_page(
                 podcast, episode_source
             )
-            _update_episode_page(episode, episode_source, podcast=podcast)
             episodes.append(episode)
+            if existing_metadata is not None and _source_lost_simplecast_data(
+                existing_metadata, episode_source
+            ):
+                episodes_kept.append(str(cast(Any, episode).slug))
+                episode_metadata.append(existing_metadata)
+                continue
+            _update_episode_page(episode, episode_source, podcast=podcast)
             episode_metadata.append(
                 _update_episode_metadata(episode, episode_source, existing_metadata)
             )
@@ -297,6 +318,7 @@ def import_django_chat_source_data(
         audio_created=sum(1 for result in audio_results if result.audio_created),
         audio_copied=sum(1 for result in audio_results if result.file_copied),
         audio_skipped=audio_skipped,
+        episodes_kept=tuple(episodes_kept),
     )
 
 
@@ -565,6 +587,10 @@ def _update_podcast_page(
     rss_podcast: RssPodcast,
     simplecast_podcast: SimplecastPodcast,
 ) -> None:
+    # Same rule as _update_episode_page: a saved revision makes the page
+    # editor-owned.
+    if cast(Any, podcast).latest_revision_id is not None:
+        return
     _update_podcast_page_fields(podcast, rss_podcast, simplecast_podcast)
     podcast.save()
 
@@ -743,6 +769,27 @@ def _get_or_create_episode_page(
     _update_episode_page_fields(episode, episode_source, podcast=podcast)
     podcast.add_child(instance=episode)
     return episode, True, None
+
+
+def _source_lost_simplecast_data(
+    metadata: EpisodeSourceMetadata,
+    episode_source: EpisodeSourceData,
+) -> bool:
+    """True when a failed or truncated Simplecast fetch would erase stored data.
+
+    Slug, show notes and the direct audio URL come from Simplecast; the fields
+    checked last only from the detail record. Falling back to RSS or the list
+    copy would move a known page and copy its audio again.
+    """
+    simplecast = episode_source.simplecast
+    if simplecast is None:
+        return bool(metadata.simplecast_episode_id)
+    return simplecast.source_kind != "detail" and bool(
+        metadata.simplecast_audio_file_url
+        or metadata.audio_file_size
+        or metadata.simplecast_long_description_html
+        or metadata.simplecast_transcript_html
+    )
 
 
 def _update_episode_page(

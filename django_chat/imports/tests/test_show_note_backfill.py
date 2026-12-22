@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from importlib import import_module
 from io import StringIO
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -15,6 +16,7 @@ from django_chat.imports.show_note_backfill import (
     episode_summary_from_database,
     repair_imported_episode_show_notes,
 )
+from django_chat.imports.tests.test_import_sample import FakeAudioDownloader
 
 offload_migration = import_module(
     "django_chat.imports.migrations.0017_offload_raw_show_note_headings"
@@ -730,6 +732,56 @@ def test_repair_show_notes_management_command_defaults_to_dry_run() -> None:
     assert "Repaired" in stdout.getvalue()
     assert _body_children(episode, "detail")[0]["type"] == "show_note_link_list"
     assert episode.search_description == "Short summary."
+
+
+@pytest.mark.django_db
+def test_repair_reports_no_change_right_after_an_import() -> None:
+    import_django_chat_sample()
+
+    result = repair_imported_episode_show_notes(
+        Episode=Episode, EpisodeSourceMetadata=EpisodeSourceMetadata, write=False
+    )
+
+    assert result.episodes_scanned == 8
+    assert result.body_rows_changed == 0
+    assert result.source_detail_blocks_restored == 0
+    assert result.items == ()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("draft", [False, True])
+def test_repair_only_reports_episodes_saved_in_wagtail(
+    draft: bool, tmp_path: Path, settings: Any
+) -> None:
+    settings.MEDIA_ROOT = tmp_path
+    import_django_chat_sample(copy_audio=True, audio_downloader=FakeAudioDownloader())
+    episode = EpisodeSourceMetadata.objects.get(episode_number=200).episode
+    body = episode.body.get_prep_value()
+    detail = next(block for block in body if block["type"] == "detail")
+    detail["value"].append({"type": "paragraph", "value": "<p>Editor's addition</p>"})
+    episode.body = body
+    episode.search_description = "Editor's summary"
+    episode.save_revision().publish()
+    episode = Episode.objects.get(pk=episode.pk)
+    if draft:
+        episode.title = "Draft title"
+        episode.save_revision()
+        episode = Episode.objects.get(pk=episode.pk)
+    live_body = episode.body.get_prep_value()
+    revision_content = episode.latest_revision.content
+
+    for option in ("--dry-run", "--write"):
+        stdout = StringIO()
+        call_command("repair_django_chat_show_notes", option, stdout=stdout)
+
+        output = stdout.getvalue()
+        assert "body_rows_changed=0, search_description_rows_changed=0" in output
+        assert "1 episode(s) saved in Wagtail differ from the source" in output
+        assert f"{episode.slug}: body, search_description" in output
+        episode = Episode.objects.get(pk=episode.pk)
+        assert episode.body.get_prep_value() == live_body
+        assert episode.search_description == "Editor's summary"
+        assert episode.latest_revision.content == revision_content
 
 
 def _body_children(episode: Any, block_type: str) -> list[dict[str, Any]]:

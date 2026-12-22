@@ -6,7 +6,6 @@ from cast.models import Episode
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 
 from django_chat.imports.models import EpisodeSourceMetadata
-from django_chat.imports.revision_sync import format_divergent_draft
 from django_chat.imports.show_note_backfill import (
     EpisodeShowNoteRepair,
     ShowNoteRepairResult,
@@ -50,13 +49,13 @@ class Command(BaseCommand):
             for item in result.items:
                 self.stdout.write(_format_item(item))
 
-        if result.divergent_drafts:
+        if result.editor_owned:
             self.stdout.write(
-                f"{len(result.divergent_drafts)} episode(s) have an unpublished draft that was "
-                "not repaired; review them in Wagtail:"
+                f"{len(result.editor_owned)} episode(s) saved in Wagtail differ from the source "
+                "and are never changed by this command; review them in Wagtail:"
             )
-            for draft in result.divergent_drafts:
-                self.stdout.write(f"  {format_divergent_draft(draft)}")
+            for item in result.editor_owned:
+                self.stdout.write(f"  {_format_item(item)}")
 
 
 def _format_summary(result: ShowNoteRepairResult, *, write: bool) -> str:

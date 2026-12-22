@@ -549,6 +549,19 @@ Safe rerun behavior:
   the media library but does not re-attach it. Pages never edited in Wagtail keep following the source.
   The importer never sets the iTunes `block` flag; it keeps the model default on
   new pages and an editor's choice on existing ones.
+- The podcast page follows the same rule: once it was saved in Wagtail, imports
+  leave its title, slug, description, subtitle, author, email address, keywords,
+  categories and `explicit` alone. The automatic episode numbering above still
+  runs, and `--copy-cover-image` still adds a missing cover.
+- A Simplecast outage never overwrites what is stored. If the episode list
+  cannot be fetched completely, the command stops with an error before it
+  imports anything. If a known episode comes back without its Simplecast data
+  or detail record (failed detail request, `--simplecast-max-pages`), its page
+  and source metadata stay unchanged, so its audio is not copied again; the
+  command prints the slugs and `episodes_kept`. If the podcast, site or distribution-channel request fails,
+  the podcast page, its source metadata and the menu, social and app links stay
+  unchanged and the command prints a warning. A later complete run catches up.
+  Rows that do not exist yet are still created from the data at hand.
 - Audio copy uses streaming file transfer into Django storage, not whole-MP3
   in-memory reads.
 - Existing copied audio is skipped when the stored file still exists and the
@@ -556,8 +569,9 @@ Safe rerun behavior:
 - Re-running the command re-fetches RSS and Simplecast metadata; it does not
   assume previous endpoint responses are still current. The per-episode
   Simplecast detail requests run six at a time (results keep the list order;
-  a failed detail falls back to the list copy), so fetching the full catalog
-  takes about 30 seconds instead of about two and a half minutes.
+  a failed detail falls back to the list copy for a new episode), so fetching
+  the full catalog takes about 30 seconds instead of about two and a half
+  minutes.
 - `--copy-cover-image` skips the download once `Podcast.cover_image` is set.
 
 Operator controls:
@@ -566,7 +580,8 @@ Operator controls:
 - `--timeout SECONDS` controls per-request source and media timeouts.
 - `--simplecast-page-size N` controls the initial episode-list page size;
   later pages follow Simplecast's returned `next` URL.
-- `--simplecast-max-pages N` stops Simplecast pagination after N pages.
+- `--simplecast-max-pages N` stops Simplecast pagination after N pages. Known
+  older episodes stay unchanged; new ones are created from RSS data alone.
 - `--dry-run` fetches source data and rolls back database writes; it cannot be
   combined with `--copy-audio` or `--copy-cover-image`.
 
