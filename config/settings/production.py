@@ -17,7 +17,7 @@ DJANGO_CHAT_WAGTAIL_ADMIN_PATH = env(  # noqa: F405
 )
 WAGTAILADMIN_BASE_URL = env(  # noqa: F405
     "DJANGO_CHAT_WAGTAIL_ADMIN_BASE_URL",
-    default=f"https://{_primary_allowed_host}/{DJANGO_CHAT_WAGTAIL_ADMIN_PATH}",
+    default=f"https://{_primary_allowed_host}",
 )
 
 CSRF_TRUSTED_ORIGINS = env.list(

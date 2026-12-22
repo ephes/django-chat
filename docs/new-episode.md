@@ -99,7 +99,9 @@ link, and their voice reference lets Voxhelm recognise them. The command
 handles one guest; for two guests assign the contributors in Wagtail
 (episode page > Contributors) and see
 [Two (or more) guests](contributors-and-diarization.md#two-or-more-guests).
-It refuses to touch an episode that already has other contributors.
+It refuses to touch an episode that already has other contributors, and one
+with an unpublished draft: publishing that draft later would remove the guest
+and the hosts again. Publish or discard the draft in Wagtail first.
 
 ## 4. Transcribe and name the speakers
 

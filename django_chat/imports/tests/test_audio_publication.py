@@ -4,6 +4,7 @@ from typing import Any, cast
 
 import pytest
 from cast.models import Audio
+from django.core.files.base import ContentFile
 
 from django_chat.imports import import_sample as sample
 from django_chat.imports.models import EpisodeAudioImportMetadata, EpisodeSourceMetadata
@@ -124,6 +125,61 @@ def test_unchanged_source_publishes_and_keeps_new_file(audio_state, streaming):
     assert result.file_copied
     assert (root / result.audio.mp3.name).read_bytes() == b"original audio"
     assert (root / previous.audio.mp3.name).read_bytes() == b"original audio"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("streaming", [False, True])
+def test_file_replaced_by_an_editor_is_kept(audio_state, streaming):
+    metadata, previous, _root = audio_state
+    audio = previous.audio
+    audio.title = "Remastered"
+    audio.mp3.save("remaster.mp3", ContentFile(b"editor version"), save=False)
+    audio.save(duration=False, cache_file_sizes=False)
+    editor_name = audio.mp3.name
+
+    def refuse(url):
+        raise AssertionError("must not download")
+
+    # Also when the source moved on meanwhile.
+    for source_url in (metadata.simplecast_audio_file_url, "https://media.example.test/new.mp3"):
+        metadata.simplecast_audio_file_url = source_url
+        metadata.save()
+        result = copy(metadata, streaming, refuse)[0]
+        assert (result.audio_created, result.file_copied) == (False, False)
+        audio.refresh_from_db()
+        assert (audio.title, audio.mp3.name) == ("Remastered", editor_name)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("streaming", [False, True])
+def test_file_replaced_during_the_download_is_kept(audio_state, streaming):
+    metadata, previous, _root = audio_state
+    metadata.simplecast_audio_file_url = "https://media.example.test/new.mp3"
+    metadata.save()
+    audio = previous.audio
+
+    def replace_meanwhile(url):
+        audio.mp3.save("remaster.mp3", ContentFile(b"editor version"), save=False)
+        audio.save(duration=False, cache_file_sizes=False)
+        return download(url)
+
+    result = copy(metadata, streaming, replace_meanwhile)[0]
+
+    editor_name = audio.mp3.name
+    audio.refresh_from_db()
+    assert not result.file_copied
+    assert audio.mp3.name == editor_name
+
+
+@pytest.mark.django_db
+def test_missing_replacement_file_is_copied_again(audio_state):
+    metadata, previous, root = audio_state
+    Audio.objects.filter(pk=previous.audio.pk).update(mp3="cast_audio/gone.mp3")
+
+    result = copy(metadata, False, download)[0]
+
+    assert result.file_copied
+    assert (root / result.audio.mp3.name).read_bytes() == b"original audio"
 
 
 @pytest.mark.django_db

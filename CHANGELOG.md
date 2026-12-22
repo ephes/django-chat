@@ -18,6 +18,13 @@
 - Allow the next audio or video upload as soon as the previous one has
   finished. Production settings now use a lock file (`upload-locks` in the
   cache directory); before, the same person was refused for up to two hours.
+- `--copy-audio` keeps an MP3 that an editor replaced in the imported audio,
+  including the audio's title, instead of restoring the source file.
+- `prepare_django_chat_episode` refuses an episode with an unpublished draft.
+  Publishing such a draft removed the assigned guest and hosts again.
+- Drop the admin path from the default `WAGTAILADMIN_BASE_URL`, so links in
+  Wagtail notification mails no longer contain `/cms/` twice. A deployment that
+  sets `DJANGO_CHAT_WAGTAIL_ADMIN_BASE_URL` must drop the path there too.
 - Update django-cast on develop from `ba808d1c` to `b55e2c98` (0.2.71).
   A file-less audio probe in the editor API no longer causes HTTP 429 on
   the next upload. Editors with permission to add contributors can now

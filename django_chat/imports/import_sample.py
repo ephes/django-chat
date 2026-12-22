@@ -861,6 +861,13 @@ def _copy_episode_audio(
 ) -> AudioCopyResult:
     source = _select_audio_source(metadata)
     existing = _existing_audio_metadata(metadata)
+    if existing is not None and _editor_replaced_audio_file(existing):
+        return AudioCopyResult(
+            audio_metadata=existing,
+            audio=cast(Audio, existing.audio),
+            audio_created=False,
+            file_copied=False,
+        )
     if existing is not None and _existing_audio_matches_source(existing, source):
         existing_audio = cast(Audio, existing.audio)
         _update_audio_record(existing_audio, metadata, source)
@@ -889,6 +896,13 @@ def _copy_episode_audio_streaming(
 ) -> AudioCopyResult:
     source = _select_audio_source(metadata)
     existing = _existing_audio_metadata(metadata)
+    if existing is not None and _editor_replaced_audio_file(existing):
+        return AudioCopyResult(
+            audio_metadata=existing,
+            audio=cast(Audio, existing.audio),
+            audio_created=False,
+            file_copied=False,
+        )
     if existing is not None and _existing_audio_matches_source(existing, source):
         existing_audio = cast(Audio, existing.audio)
         _update_audio_record(existing_audio, metadata, source)
@@ -944,6 +958,14 @@ def _save_downloaded_episode_audio(
             if _select_audio_source(metadata) != source:
                 raise ValueError("Audio source changed during download; rerun the import.")
             existing = _existing_audio_metadata(metadata)
+            if existing is not None and _editor_replaced_audio_file(existing):
+                # Replaced while the source file was downloading.
+                return AudioCopyResult(
+                    audio_metadata=existing,
+                    audio=cast(Audio, existing.audio),
+                    audio_created=False,
+                    file_copied=False,
+                )
             audio = (
                 cast(Audio, existing.audio)
                 if existing is not None
@@ -1018,6 +1040,18 @@ def _existing_audio_matches_source(
         audio_metadata.source_url == source.url
         and bool(storage_name)
         and audio_file.name == storage_name
+        and audio_file.storage.exists(audio_file.name)
+    )
+
+
+def _editor_replaced_audio_file(audio_metadata: EpisodeAudioImportMetadata) -> bool:
+    """True when the audio holds another existing file than the import stored."""
+    audio_file = cast(Any, audio_metadata.audio).mp3
+    storage_name = cast(str, audio_metadata.storage_name)
+    return (
+        bool(storage_name)
+        and bool(audio_file.name)
+        and audio_file.name != storage_name
         and audio_file.storage.exists(audio_file.name)
     )
 

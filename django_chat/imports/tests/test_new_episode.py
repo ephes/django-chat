@@ -180,6 +180,26 @@ def test_prepare_refuses_other_existing_assignments(hosts: dict[str, Any]) -> No
 
 
 @pytest.mark.django_db
+def test_prepare_refuses_an_unpublished_draft(hosts: dict[str, Any]) -> None:
+    episode = Episode.objects.get(slug=NEW_SLUG)
+    episode.search_description = "Draft"
+    revision = episode.save_revision()
+
+    for options in ([], ["--apply"]):
+        with pytest.raises(CommandError, match="unpublished draft"):
+            run("prepare_django_chat_episode", NEW_SLUG, *options)
+    assert assignments(episode) == []
+
+    # After publishing the draft the assignments survive the next edit.
+    revision.publish()
+    run("prepare_django_chat_episode", NEW_SLUG, "--apply")
+    page = Episode.objects.get(pk=episode.pk).get_latest_revision_as_object()
+    page.title = "Typo fixed"
+    page.save_revision().publish()
+    assert len(assignments(episode)) == 3
+
+
+@pytest.mark.django_db
 def test_prepare_needs_a_guest_name(hosts: dict[str, Any]) -> None:
     with pytest.raises(CommandError, match="names no guest"):
         run("prepare_django_chat_episode", "how-to-learn-django")

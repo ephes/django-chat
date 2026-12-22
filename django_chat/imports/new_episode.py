@@ -131,6 +131,12 @@ def _host_assignment(episode: Any, slug: str) -> Assignment:
 
 def plan_prepare(episode: Any, *, guest_name: str | None, guest_url: str | None) -> PreparePlan:
     """Work out the guest and host assignments the transcript run needs."""
+    if episode.has_unpublished_changes:
+        # Assignments are written to the live page. Publishing a draft saved
+        # before them would remove them again.
+        raise NewEpisodeError(
+            "The episode has an unpublished draft. Publish or discard it in Wagtail first."
+        )
     audio = episode.podcast_audio
     if audio is None:
         raise NewEpisodeError("The episode has no podcast audio. Import it with audio first.")

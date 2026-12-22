@@ -566,6 +566,9 @@ Safe rerun behavior:
   in-memory reads.
 - Existing copied audio is skipped when the stored file still exists and the
   recorded source URL still matches.
+- An MP3 that an editor replaced in the imported audio is kept, together with
+  the audio's title and other fields, even when the source audio changes. The
+  import recognizes it by its file name, which differs from the recorded one.
 - Re-running the command re-fetches RSS and Simplecast metadata; it does not
   assume previous endpoint responses are still current. The per-episode
   Simplecast detail requests run six at a time (results keep the list order;
@@ -754,7 +757,7 @@ DJANGO_READ_DOT_ENV_FILE=True
 DJANGO_DEBUG=True
 DJANGO_SECRET_KEY=change-me-for-local-development-only
 # DJANGO_SETTINGS_MODULE=config.settings.local
-# DJANGO_CHAT_WAGTAIL_ADMIN_BASE_URL=http://localhost:8000/cms/
+# DJANGO_CHAT_WAGTAIL_ADMIN_BASE_URL=http://localhost:8000
 # DATABASE_URL=sqlite:///db.sqlite3
 ```
 
@@ -777,9 +780,11 @@ only for local scaffold ergonomics. The deployment role sets
 `DJANGO_SETTINGS_MODULE=config.settings.production` in the rendered server
 environment.
 
-`WAGTAILADMIN_BASE_URL` defaults to `http://localhost:8000/cms/` for local
-development. Staging and production must set
-`DJANGO_CHAT_WAGTAIL_ADMIN_BASE_URL` when those environments are introduced.
+`WAGTAILADMIN_BASE_URL` defaults to `http://localhost:8000` for local
+development and to `https://` plus the first allowed host in deployments.
+`DJANGO_CHAT_WAGTAIL_ADMIN_BASE_URL` overrides it. Set only scheme and host,
+without `/cms/`: Wagtail appends the full admin path to it in notification
+mails.
 
 `DJANGO_CHAT_PODCAST_SLUG` is the project-level slug for the imported podcast
 page and its route prefix. It is hardcoded to `episodes` in

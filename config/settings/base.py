@@ -269,9 +269,10 @@ elif MEDIA_STORAGE_BACKEND != "filesystem":
 
 ADMIN_URL = "django-admin/"
 DJANGO_CHAT_WAGTAIL_ADMIN_PATH = "cms/"
+# Origin only: Wagtail appends the full admin path to it in notification mails.
 WAGTAILADMIN_BASE_URL = env(
     "DJANGO_CHAT_WAGTAIL_ADMIN_BASE_URL",
-    default=f"http://localhost:8000/{DJANGO_CHAT_WAGTAIL_ADMIN_PATH}",
+    default="http://localhost:8000",
 )
 WAGTAIL_SITE_NAME = "Django Chat"
 WAGTAILIMAGES_MAX_UPLOAD_SIZE = 30 * 1024 * 1024

@@ -343,7 +343,7 @@ def test_production_settings_import_with_explicit_environment() -> None:
     assert result.stdout.splitlines() == [
         "production-test-secret",
         "django-chat.example.invalid",
-        "https://django-chat.example.invalid/cms/",
+        "https://django-chat.example.invalid",
     ]
 
 
@@ -453,7 +453,7 @@ def test_production_settings_import_with_empty_allowed_hosts_and_explicit_admin_
         "DJANGO_ALLOWED_HOSTS": "",
         "DJANGO_SETTINGS_MODULE": "config.settings.production",
         "DJANGO_CHAT_MEDIA_STORAGE_BACKEND": "filesystem",
-        "DJANGO_CHAT_WAGTAIL_ADMIN_BASE_URL": "https://admin.example.invalid/cms/",
+        "DJANGO_CHAT_WAGTAIL_ADMIN_BASE_URL": "https://admin.example.invalid",
         "DATABASE_URL": "sqlite:///:memory:",
     }
 
@@ -474,7 +474,7 @@ def test_production_settings_import_with_empty_allowed_hosts_and_explicit_admin_
 
     assert result.stdout.splitlines() == [
         "[]",
-        "https://admin.example.invalid/cms/",
+        "https://admin.example.invalid",
     ]
 
 
