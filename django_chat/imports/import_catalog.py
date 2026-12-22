@@ -245,6 +245,8 @@ def dry_run_catalog_import(catalog_source: CatalogSourceData) -> ImportPlan:
         source_audio_byte_size=source_plan.source_audio_byte_size,
         episodes_kept=result.episodes_kept,
         episodes_skipped=result.episodes_skipped,
+        episodes_hidden=result.episodes_hidden,
+        hidden_episodes_still_live=result.hidden_episodes_still_live,
     )
 
 

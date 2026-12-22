@@ -8,6 +8,7 @@ from django.core.management.base import BaseCommand, CommandParser
 from django_chat.imports.import_sample import (
     DEFAULT_SOURCE_FIXTURE_DIR,
     default_download_image,
+    hidden_episode_warnings,
     import_django_chat_sample,
 )
 
@@ -65,3 +66,5 @@ class Command(BaseCommand):
                 f"audio_copied={result.audio_copied}."
             )
         )
+        for line in hidden_episode_warnings(result):
+            self.stdout.write(self.style.WARNING(line))

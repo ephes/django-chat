@@ -12,6 +12,11 @@ from django_chat.imports.import_catalog import (
     load_live_catalog_source_data,
     timed_stream_audio_downloader,
 )
+from django_chat.imports.import_sample import (
+    ImportPlan,
+    SampleImportResult,
+    hidden_episode_warnings,
+)
 
 
 class Command(BaseCommand):
@@ -60,7 +65,9 @@ class Command(BaseCommand):
         for episode in episodes:
             self.stdout.write(f"{episode.rss_guid} {episode.title}")
         if not options["apply"]:
-            self.stdout.write(str(dry_run_catalog_import(catalog)))
+            plan = dry_run_catalog_import(catalog)
+            self.stdout.write(str(plan))
+            self._report_hidden_episodes(plan)
             self.stdout.write("Plan only. Rerun with --apply to import.")
             return
         result = import_django_chat_catalog(
@@ -72,3 +79,8 @@ class Command(BaseCommand):
             f"Episodes created: {result.episodes_created}. "
             f"Audio files copied: {result.audio_copied}."
         )
+        self._report_hidden_episodes(result)
+
+    def _report_hidden_episodes(self, result: SampleImportResult | ImportPlan) -> None:
+        for line in hidden_episode_warnings(result):
+            self.stdout.write(self.style.WARNING(line))

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Imports skip episodes that Simplecast marks as hidden and name them
+  (`episodes_hidden`); until now they went live. An episode imported before it
+  was hidden stays unchanged, and the command names it as still public, so that
+  an editor can unpublish it in Wagtail.
 - Update django-cast on develop from `5b609cfe` to `3134014e` (0.2.71). It is
   restructured inside; pages, feeds and the API stay the same. A feed whose
   podcast is deleted while it is being built answers 404 instead of 500. No

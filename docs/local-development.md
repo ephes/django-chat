@@ -565,6 +565,11 @@ Safe rerun behavior:
   the page would go live under a provisional address or without show notes. The
   command names the episodes it left out (`episodes_skipped`); a later run
   imports them. `import_django_chat_sample` still creates them from the RSS data.
+- An episode that Simplecast marks as hidden (`is_hidden`) is not imported. The
+  command names it (`episodes_hidden`); once it is shown again at the source,
+  the next run imports it. An episode imported before it was hidden is neither
+  deleted nor taken offline nor updated. The command names it as still public;
+  unpublish it in Wagtail to hide it here too. Later imports keep it offline.
 - A show-note link the importer cannot read, such as `https://[example].org`,
   loses its address and keeps its text. A menu, social or app link with such an
   address is left out. The rest of the import goes on.

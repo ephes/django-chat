@@ -122,6 +122,10 @@ class SampleImportResult:
     # Titles of new episodes not imported because their Simplecast detail record
     # was missing.
     episodes_skipped: tuple[str, ...] = ()
+    # Titles of all episodes left out because Simplecast marks them as hidden, and
+    # slugs of those that an earlier import made public here and that still are.
+    episodes_hidden: tuple[str, ...] = ()
+    hidden_episodes_still_live: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -165,6 +169,8 @@ class ImportPlan:
     source_audio_byte_size: int | None
     episodes_kept: tuple[str, ...] = ()
     episodes_skipped: tuple[str, ...] = ()
+    episodes_hidden: tuple[str, ...] = ()
+    hidden_episodes_still_live: tuple[str, ...] = ()
 
 
 def load_sample_source_data(
@@ -285,9 +291,20 @@ def import_django_chat_source_data(
         episode_metadata: list[EpisodeSourceMetadata] = []
         episodes_kept: list[str] = []
         episodes_skipped: list[str] = []
+        episodes_hidden: list[str] = []
+        hidden_episodes_still_live: list[str] = []
         episodes_created = 0
         for episode_source in source_data.episodes:
             existing_metadata = _known_episode_metadata(podcast, episode_source)
+            if episode_source.simplecast is not None and episode_source.simplecast.is_hidden:
+                # A page imported earlier stays as it is: whether it goes offline
+                # is an editor's decision, so the import only names it.
+                episodes_hidden.append(episode_source.title)
+                if existing_metadata is not None:
+                    page = cast(Any, existing_metadata.episode)
+                    if page.live:
+                        hidden_episodes_still_live.append(str(page.slug))
+                continue
             if (
                 skip_incomplete_new_episodes
                 and existing_metadata is None
@@ -338,7 +355,26 @@ def import_django_chat_source_data(
         audio_skipped=audio_skipped,
         episodes_kept=tuple(episodes_kept),
         episodes_skipped=tuple(episodes_skipped),
+        episodes_hidden=tuple(episodes_hidden),
+        hidden_episodes_still_live=tuple(hidden_episodes_still_live),
     )
+
+
+def hidden_episode_warnings(result: SampleImportResult | ImportPlan) -> list[str]:
+    """Lines naming the episodes an import left out because Simplecast hides them."""
+    lines: list[str] = []
+    if result.episodes_hidden:
+        lines.append(
+            f"{len(result.episodes_hidden)} episode(s) hidden in Simplecast skipped: "
+            f"{', '.join(result.episodes_hidden)}"
+        )
+    if result.hidden_episodes_still_live:
+        lines.append(
+            f"{len(result.hidden_episodes_still_live)} of them imported earlier and still public "
+            "on this site; unpublish them in Wagtail to hide them here: "
+            f"{', '.join(result.hidden_episodes_still_live)}"
+        )
+    return lines
 
 
 def copy_django_chat_sample_audio(

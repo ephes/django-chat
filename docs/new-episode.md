@@ -62,8 +62,10 @@ written. `--apply` first takes a staging database backup through ops-control
 notes and copies the MP3. Both stop if the newest feed entries are not exactly
 the given GUIDs, a Simplecast detail record is missing, or a Simplecast
 request for the podcast, its site or its distribution channels failed. Wait a
-few minutes and run the command again. The import does not change a podcast
-page that was saved in Wagtail.
+few minutes and run the command again. An episode that is hidden in Simplecast
+is named and not imported; the others are. Its GUID still has to be passed while
+it is among the newest entries, and it stays missing on staging. The import does
+not change a podcast page that was saved in Wagtail.
 
 **Check:** the titles in the plan are the episodes you expect.
 
@@ -201,8 +203,9 @@ for item in list(ET.parse(sys.stdin).getroot().iter("item"))[: int(sys.argv[1])]
 - The episode page shows the guest and both hosts, the player, the show notes
   and the link to the transcript.
 - Feed count, publication date, number, duration and MP3 enclosure match the
-  source; the full catalog checks are in the private ops-control repository,
-  `docs/DJANGO_CHAT.md`, section *Sync the staging episode catalog*.
+  source. The staging feed may lack only the episodes the import named as hidden
+  in Simplecast; any other gap is an error. The full catalog checks are in the
+  private ops-control repository, `docs/DJANGO_CHAT.md`, section *Sync the staging episode catalog*.
 
 The staging feed is cached for up to five minutes; the throwaway query string
 above bypasses that.

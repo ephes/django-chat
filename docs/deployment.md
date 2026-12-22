@@ -181,7 +181,9 @@ For a rollback-only plan, use `--dry-run --max-episodes 3`. The command
 re-fetches RSS and Simplecast metadata on every run, updates existing rows in
 place, and skips existing copied audio when the recorded source URL still
 matches a stored file. If it warns that new episodes were not imported because
-their Simplecast detail record was missing, run it again later.
+their Simplecast detail record was missing, run it again later. Episodes hidden
+in Simplecast are named and not imported; one that was imported before stays
+public until it is unpublished in Wagtail.
 
 Full-catalog audio copy is deliberately separate:
 

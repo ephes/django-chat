@@ -17,7 +17,7 @@ from django.core.management.base import CommandError
 from django.test import override_settings
 
 from django_chat.imports import new_episode
-from django_chat.imports.import_sample import import_django_chat_sample
+from django_chat.imports.import_sample import ImportPlan, import_django_chat_sample
 from django_chat.imports.management.commands import import_django_chat_new_episodes
 from django_chat.imports.new_episode import (
     Contributor,
@@ -344,20 +344,26 @@ def fake_catalog(*guids: str, detail: bool = True) -> Any:
 
 @pytest.fixture()
 def catalog_calls(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
-    calls: dict[str, Any] = {"catalog": fake_catalog("a", "b")}
+    calls: dict[str, Any] = {"catalog": fake_catalog("a", "b"), "hidden": ()}
     command = import_django_chat_new_episodes
 
     def load(timeout: float, max_episodes: int) -> Any:
         calls["max_episodes"] = max_episodes
         return calls["catalog"]
 
-    def dry_run(catalog: Any) -> str:
+    def dry_run(catalog: Any) -> ImportPlan:
         calls["dry_run"] = catalog
-        return "the plan"
+        return ImportPlan(2, 2, 2, 0, 1234, episodes_hidden=calls["hidden"])
 
     def import_catalog(catalog: Any, **kwargs: Any) -> Any:
         calls["import"] = kwargs
-        return SimpleNamespace(import_result=SimpleNamespace(episodes_created=2, audio_copied=2))
+        result = SimpleNamespace(
+            episodes_created=2,
+            audio_copied=2,
+            episodes_hidden=calls["hidden"],
+            hidden_episodes_still_live=(),
+        )
+        return SimpleNamespace(import_result=result)
 
     monkeypatch.setattr(command, "load_live_catalog_source_data", load)
     monkeypatch.setattr(command, "dry_run_catalog_import", dry_run)
@@ -369,7 +375,8 @@ def test_import_new_episodes_plans_by_default(catalog_calls: dict[str, Any]) -> 
     output = run("import_django_chat_new_episodes", "--guid", "a", "--guid", "b")
 
     assert catalog_calls["max_episodes"] == 2
-    assert "a Episode a" in output and "the plan" in output and "Plan only" in output
+    assert "a Episode a" in output and "ImportPlan(" in output and "Plan only" in output
+    assert "hidden in Simplecast" not in output
     assert "import" not in catalog_calls
 
 
@@ -378,6 +385,17 @@ def test_import_new_episodes_applies(catalog_calls: dict[str, Any]) -> None:
 
     assert catalog_calls["import"]["copy_audio"] is True
     assert "Episodes created: 2. Audio files copied: 2." in output
+
+
+@pytest.mark.parametrize("options", [[], ["--apply"]])
+def test_import_new_episodes_names_hidden_episodes(
+    catalog_calls: dict[str, Any], options: list[str]
+) -> None:
+    catalog_calls["hidden"] = ("Episode b",)
+
+    output = run("import_django_chat_new_episodes", "--guid", "a", "--guid", "b", *options)
+
+    assert "1 episode(s) hidden in Simplecast skipped: Episode b\n" in output
 
 
 def test_import_new_episodes_refuses_another_selection(catalog_calls: dict[str, Any]) -> None:

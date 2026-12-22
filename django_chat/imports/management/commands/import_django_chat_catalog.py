@@ -12,7 +12,11 @@ from django_chat.imports.import_catalog import (
     load_live_catalog_source_data,
     timed_stream_audio_downloader,
 )
-from django_chat.imports.import_sample import ImportPlan, SampleImportResult
+from django_chat.imports.import_sample import (
+    ImportPlan,
+    SampleImportResult,
+    hidden_episode_warnings,
+)
 
 
 class Command(BaseCommand):
@@ -118,7 +122,7 @@ class Command(BaseCommand):
 
         if options["dry_run"]:
             dry_run_plan = dry_run_catalog_import(catalog_source)
-            self._report_incomplete_episodes(dry_run_plan)
+            self._report_left_out_episodes(dry_run_plan)
             self.stdout.write(
                 self.style.SUCCESS(
                     "Dry-run catalog import rolled back: "
@@ -149,12 +153,13 @@ class Command(BaseCommand):
                 f"audio_copied={imported.audio_copied}, "
                 f"audio_skipped={imported.audio_skipped}, "
                 f"episodes_kept={len(imported.episodes_kept)}, "
-                f"episodes_skipped={len(imported.episodes_skipped)}."
+                f"episodes_skipped={len(imported.episodes_skipped)}, "
+                f"episodes_hidden={len(imported.episodes_hidden)}."
             )
         )
-        self._report_incomplete_episodes(imported)
+        self._report_left_out_episodes(imported)
 
-    def _report_incomplete_episodes(self, result: SampleImportResult | ImportPlan) -> None:
+    def _report_left_out_episodes(self, result: SampleImportResult | ImportPlan) -> None:
         if result.episodes_kept:
             self.stdout.write(
                 self.style.WARNING(
@@ -171,3 +176,5 @@ class Command(BaseCommand):
                     f"{', '.join(result.episodes_skipped)}"
                 )
             )
+        for line in hidden_episode_warnings(result):
+            self.stdout.write(self.style.WARNING(line))

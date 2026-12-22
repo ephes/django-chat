@@ -243,6 +243,80 @@ def test_new_episode_without_detail_record_waits_for_the_next_import(
     assert [block.block_type for block in episode.body] == ["overview", "detail"]
 
 
+def _load_with_hidden(number: int) -> CatalogSourceData:
+    class HiddenEpisodeJsonFetcher(FakeCatalogJsonFetcher):
+        def __call__(self, source_url: str, _timeout: float) -> dict[str, Any]:
+            payload = super().__call__(source_url, _timeout)
+            for episode in [payload, *payload.get("collection", [])]:
+                if episode.get("id") == f"episode-{number}":
+                    episode.update(is_hidden=True, title="Hidden title")
+            return payload
+
+    return load_live_catalog_source_data(
+        max_episodes=3,
+        simplecast_page_size=2,
+        text_fetcher=lambda _url, _timeout: _rss_xml(3),
+        json_fetcher=HiddenEpisodeJsonFetcher(),
+    )
+
+
+def _run_catalog_command(monkeypatch: Any, catalog: CatalogSourceData, *options: str) -> str:
+    monkeypatch.setattr(
+        "django_chat.imports.management.commands.import_django_chat_catalog."
+        "load_live_catalog_source_data",
+        lambda **_kwargs: catalog,
+    )
+    stdout = StringIO()
+    call_command("import_django_chat_catalog", *options, stdout=stdout)
+    return stdout.getvalue()
+
+
+@pytest.mark.django_db
+def test_new_episode_hidden_in_simplecast_is_not_imported(monkeypatch: Any) -> None:
+    for options, count in ((["--dry-run"], 0), ([], 2)):
+        output = _run_catalog_command(monkeypatch, _load_with_hidden(3), *options)
+        assert "1 episode(s) hidden in Simplecast skipped: Hidden title\n" in output
+        assert "still public" not in output
+        assert Episode.objects.count() == EpisodeSourceMetadata.objects.count() == count
+    assert "episodes_hidden=1" in output
+    assert not Episode.objects.filter(episode_number=3).exists()
+
+    # Shown again at the source: the next run imports it.
+    output = _run_catalog_command(monkeypatch, _load_with_outage())
+    assert "hidden in Simplecast" not in output
+    assert Episode.objects.get(episode_number=3).live
+
+
+@pytest.mark.django_db
+def test_known_episode_hidden_later_stays_unchanged_and_is_named(
+    monkeypatch: Any, tmp_path: Path
+) -> None:
+    with override_settings(MEDIA_ROOT=tmp_path):
+        import_django_chat_catalog(_load_with_outage())
+        before = _episode_state()
+
+        output = _run_catalog_command(monkeypatch, _load_with_hidden(3))
+        assert _episode_state() == before
+        assert "1 episode(s) hidden in Simplecast skipped: Hidden title\n" in output
+        assert "still public on this site" in output
+        assert "unpublish them in Wagtail to hide them here: catalog-episode-3\n" in output
+
+        downloader = FakeStreamingAudioDownloader()
+        import_django_chat_catalog(
+            _load_with_hidden(3), copy_audio=True, audio_downloader=downloader
+        )
+        assert sorted(downloader.urls) == [
+            "https://cdn.simplecast.test/1.mp3",
+            "https://cdn.simplecast.test/2.mp3",
+        ]
+
+    # Taken offline in Wagtail: it stays offline and needs no further action.
+    Episode.objects.get(episode_number=3).unpublish()
+    output = _run_catalog_command(monkeypatch, _load_with_hidden(3))
+    assert "still public" not in output
+    assert not Episode.objects.get(episode_number=3).live
+
+
 @pytest.mark.django_db
 def test_import_keeps_audio_title_and_subtitle_changed_in_wagtail(tmp_path: Path) -> None:
     with override_settings(MEDIA_ROOT=tmp_path):
