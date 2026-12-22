@@ -347,6 +347,92 @@ def test_production_settings_import_with_explicit_environment() -> None:
     ]
 
 
+FAILED_REQUEST_SCRIPT = """
+import sys
+import django
+django.setup()
+from unittest import mock
+from django.conf import settings
+settings.STATIC_ROOT = sys.argv[1]
+from django.core.management import call_command
+from django.test import Client
+call_command("migrate", verbosity=0)
+call_command("collectstatic", interactive=False, verbosity=0)
+client = Client(raise_request_exception=False, HTTP_HOST="example.org",
+                HTTP_X_FORWARDED_PROTO="https")
+
+form_input, row = "form-input-value", "Failing row contains (row-value)"
+
+def fail(*args, **kwargs):
+    try:
+        int(form_input)
+    except ValueError as error:
+        raise RuntimeError(row) from error
+
+for target, method, url in [
+    ("django_chat.core.views.get_django_chat_podcast", client.get, "/episodes/?q=query-value"),
+    ("wagtail.admin.views.account.LoginView.form_invalid", client.post, "/cms/login/"),
+    ("wagtail.admin.views.account.PasswordResetConfirmView.get_user", client.get,
+     "/cms/password_reset/confirm/MQ/reset-token-value/"),
+    # These fail before Django has resolved the URL.
+    ("django.contrib.sessions.middleware.SessionMiddleware.process_request", client.get,
+     "/cms/password_reset/confirm/MQ/reset-token-value/"),
+    ("django.contrib.sessions.middleware.SessionMiddleware.process_request", client.get,
+     "/cms/password_reset/confirm/MQ/reset-token-value"),
+    ("django.contrib.sessions.middleware.SessionMiddleware.process_request", client.get,
+     "/unknown.path/reset-token-value"),
+]:
+    with mock.patch(target, side_effect=fail):
+        data = {"username": "typed-name", "password": "typed-password"}
+        data = data if method == client.post else None
+        print(method(url, data).status_code)
+print(client.get("/missing/").status_code)
+"""
+
+
+def test_production_logs_failed_requests_without_submitted_values(tmp_path: Path) -> None:
+    env = {
+        "PATH": os.environ["PATH"],
+        "DJANGO_READ_DOT_ENV_FILE": "False",
+        "DJANGO_" + "SECRET_KEY": "configured-key-value",
+        "DJANGO_ALLOWED_HOSTS": "example.org",
+        "DJANGO_SETTINGS_MODULE": "config.settings.production",
+        "DJANGO_CHAT_MEDIA_STORAGE_BACKEND": "filesystem",
+        "DJANGO_CACHE_LOCATION": str(tmp_path / "cache"),
+        "DATABASE_URL": f"sqlite:///{tmp_path}/db.sqlite3",
+    }
+
+    result = subprocess.run(
+        [sys.executable, "-W", "ignore", "-c", FAILED_REQUEST_SCRIPT, str(tmp_path / "static")],
+        check=True,
+        cwd=ROOT_DIR,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.stdout.split() == ["500"] * 6 + ["404"]
+    log = result.stderr
+    assert "ERROR django.request: Internal Server Error: /episodes/\n" in log
+    assert "ERROR django.request: Internal Server Error: /cms/login/\n" in log
+    assert log.count("Internal Server Error: /cms/password_reset/confirm/MQ/***/\n") == 2
+    assert log.count("Internal Server Error: /cms/password_reset/confirm/MQ/***\n") == 1
+    assert log.count("Internal Server Error: ***\n") == 1
+    # Both exceptions of the chain appear with their class and code lines.
+    assert log.count("builtins.RuntimeError") == log.count("builtins.ValueError") == 6
+    assert "in podcast_episode_index" in log
+    for value in [
+        "form-input-value",
+        "row-value",
+        "query-value",
+        "typed-name",
+        "typed-password",
+        "reset-token-value",
+        "configured-key-value",
+    ]:
+        assert value not in log, value
+
+
 def test_production_allows_a_second_upload_right_after_the_first(tmp_path: Path) -> None:
     cache_dir = tmp_path / "cache"
     env = {

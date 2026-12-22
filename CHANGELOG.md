@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Production settings write every request that fails with HTTP 500 to the
+  service's journal. Until now such errors were logged nowhere. The entry has
+  the path without the query string, the exception class and the code lines;
+  exception messages are left out and tokens in the path are masked, because
+  they can contain form input, database rows or a password reset link.
 - Feeds no longer join the words before and after a line break, and `<pre>`
   blocks keep their lines (site feed here, podcast feed through django-cast).
 - Update django-cast on develop from `b55e2c98` to `5b609cfe` (0.2.71). Besides

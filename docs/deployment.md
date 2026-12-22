@@ -180,7 +180,8 @@ For a safe staging exercise before the full run, add `--max-episodes 3`.
 For a rollback-only plan, use `--dry-run --max-episodes 3`. The command
 re-fetches RSS and Simplecast metadata on every run, updates existing rows in
 place, and skips existing copied audio when the recorded source URL still
-matches a stored file.
+matches a stored file. If it warns that new episodes were not imported because
+their Simplecast detail record was missing, run it again later.
 
 Full-catalog audio copy is deliberately separate:
 
@@ -397,6 +398,22 @@ ops-control deploy to that host uses.
 The `cast_transcripts` database worker is enabled so Wagtail's Generate
 transcript action can queue Voxhelm completion work outside the web request.
 Web sizing remains intentionally small.
+
+## Failed Requests
+
+Production settings write every request that fails with HTTP 500 to stderr
+(`django.request`, level ERROR), so it ends up in the journal of the web
+service:
+
+```sh
+journalctl -u django-chat.service --since today --no-pager | grep -A40 "ERROR django.request"
+```
+
+An entry has the path, the exception class and the code lines. It leaves out
+the query string, form data and the exception message, because PostgreSQL and
+Python quote the offending values there, and masks tokens in the path (the
+whole path if it matches no URL pattern). To see the message, reproduce the request locally. Nothing is sent to Sentry; the app
+has no Sentry client.
 
 ## Transcript Worker
 

@@ -40,6 +40,28 @@ SERVER_EMAIL = env("DJANGO_SERVER_EMAIL", default="server@example.invalid")
 DEFAULT_FROM_EMAIL = env("DJANGO_DEFAULT_FROM_EMAIL", default=SERVER_EMAIL)
 EMAIL_SUBJECT_PREFIX = "[Django Chat] "
 
+# Without DEBUG Django sends unhandled errors only to ADMINS, which is empty.
+# Write them to stderr, which ends up in the journal of the service.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "failed_request": {
+            "()": "django_chat.core.log_format.FailedRequestFormatter",
+            "format": "{levelname} {name}: {message}",
+            "style": "{",
+        },
+    },
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "level": "ERROR",
+            "formatter": "failed_request",
+        },
+    },
+    "loggers": {"django.request": {"handlers": ["console"]}},
+}
+
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
