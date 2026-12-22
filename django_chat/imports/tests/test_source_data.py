@@ -344,6 +344,18 @@ def test_link_parsers_strip_public_urls_and_ignore_boolean_order_values() -> Non
     assert links[0].url == "https://itunes.apple.com/us/podcast/django-chat/id1451536459"
 
 
+def test_link_parsers_drop_only_the_malformed_url() -> None:
+    site_payload = _read_json("simplecast_site.json")
+    expected = [link.name for link in parse_simplecast_site(site_payload).menu_links]
+    broken = site_payload["menu_links"]["collection"][0]
+    broken["url"] = "https://[example].org"
+
+    links = parse_simplecast_site(site_payload).menu_links
+
+    assert broken["name"] in expected
+    assert [link.name for link in links] == [n for n in expected if n != broken["name"]]
+
+
 def test_fixture_manifest_documents_public_sources_and_capture_time() -> None:
     manifest = _read_json("manifest.json")
     expected_files = {

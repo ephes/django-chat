@@ -650,6 +650,37 @@ def test_empty_heading_is_preserved_as_raw_content() -> None:
     assert blocks == [("paragraph", "<h3></h3><p>Copy</p>")]
 
 
+@pytest.mark.parametrize("href", ["https://example.org/x", "mailto:hi@example.org"])
+def test_heading_with_a_link_stays_html_and_keeps_the_link(href: str) -> None:
+    linked = f'<h3><a href="{href}">DjangoCon US</a></h3><p>Join us.</p>'
+
+    blocks, _ = structured_show_note_detail_blocks(f"{linked}<h3>Outro</h3><p>Bye</p>")
+
+    assert [name for name, _value in blocks] == ["paragraph", "show_note_heading", "paragraph"]
+    assert blocks[0][1] == linked
+    # Structuring the stored paragraph again changes nothing.
+    assert structured_show_note_detail_blocks(linked) == ([("paragraph", linked)], False)
+
+
+@pytest.mark.parametrize(
+    "href",
+    [
+        "https://[example].org",
+        "http://[link]",
+        "[example].org/x",
+        "mailto://[example].org",
+        "javascript:alert(1)",
+    ],
+)
+def test_unusable_link_keeps_its_text(href: str) -> None:
+    blocks, _ = structured_show_note_detail_blocks(
+        f'<h3><a href="{href}">Title</a></h3><p><a href="{href}">Text</a></p>'
+    )
+
+    assert blocks[0][1]["heading"] == "Title"
+    assert blocks[1] == ("paragraph", "<p><a>Text</a></p>")
+
+
 def test_empty_heading_between_sections_is_not_offloaded() -> None:
     blocks, changed = structured_show_note_detail_blocks("<h3></h3><p>x</p><h3>Outro</h3><p>y</p>")
 

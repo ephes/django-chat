@@ -59,7 +59,9 @@ canonicalises the offloaded heading text (e.g. a non-convertible `📚 Books` or
 `SHAMELESS PLUGS` list — one with prose around the links — yields heading `Books`
 / `Shameless Plugs`, the icon replacing the source emoji), so it matches its
 converted counterparts; unknown headings keep their verbatim text but still
-resolve an icon. Empty headings are left as raw content. Episodes structured
+resolve an icon. Empty headings are left as raw content. So is a heading with a
+usable link, together with its section: the heading block has no field for the
+link. Such a heading has no icon. Episodes structured
 before D5 kept such sections as raw `<h3>…</h3>` HTML with no icon; migration
 `0017_offload_raw_show_note_headings` re-runs the in-place structuring over
 imported bodies to offload them, leaving already-structured blocks (and their

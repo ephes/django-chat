@@ -119,6 +119,9 @@ class SampleImportResult:
     # Slugs of known episodes left unchanged because the source returned less
     # Simplecast data than is already stored.
     episodes_kept: tuple[str, ...] = ()
+    # Titles of new episodes not imported because their Simplecast detail record
+    # was missing.
+    episodes_skipped: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -161,6 +164,7 @@ class ImportPlan:
     source_link_count: int
     source_audio_byte_size: int | None
     episodes_kept: tuple[str, ...] = ()
+    episodes_skipped: tuple[str, ...] = ()
 
 
 def load_sample_source_data(
@@ -220,6 +224,7 @@ def import_django_chat_source_data(
     copy_audio: bool = False,
     audio_downloader: AudioDownloader | None = None,
     cover_image_downloader: ImageDownloader | None = None,
+    skip_incomplete_new_episodes: bool = False,
 ) -> SampleImportResult:
     # Fetch before reserving the tree owner. Concurrent first imports may both
     # download, but only the owner that still needs a cover persists its bytes.
@@ -279,10 +284,23 @@ def import_django_chat_source_data(
         episodes: list[Episode] = []
         episode_metadata: list[EpisodeSourceMetadata] = []
         episodes_kept: list[str] = []
+        episodes_skipped: list[str] = []
         episodes_created = 0
         for episode_source in source_data.episodes:
-            episode, episode_created, existing_metadata = _get_or_create_episode_page(
-                podcast, episode_source
+            existing_metadata = _known_episode_metadata(podcast, episode_source)
+            if (
+                skip_incomplete_new_episodes
+                and existing_metadata is None
+                and not _has_simplecast_detail(episode_source)
+            ):
+                # Without the detail record the page would go live under a
+                # provisional slug or without show notes. The next run adds it.
+                episodes_skipped.append(episode_source.title)
+                continue
+            episode = (
+                cast(Episode, existing_metadata.episode)
+                if existing_metadata is not None
+                else _create_episode_page(podcast, episode_source)
             )
             episodes.append(episode)
             if existing_metadata is not None and _source_lost_simplecast_data(
@@ -295,7 +313,7 @@ def import_django_chat_source_data(
             episode_metadata.append(
                 _update_episode_metadata(episode, episode_source, existing_metadata)
             )
-            if episode_created:
+            if existing_metadata is None:
                 episodes_created += 1
         _update_podcast_automatic_numbering(podcast)
 
@@ -319,6 +337,7 @@ def import_django_chat_source_data(
         audio_copied=sum(1 for result in audio_results if result.file_copied),
         audio_skipped=audio_skipped,
         episodes_kept=tuple(episodes_kept),
+        episodes_skipped=tuple(episodes_skipped),
     )
 
 
@@ -532,6 +551,12 @@ def _ensure_podcast_cover_image(
     image.save()
     podcast_page.cover_image = image
     podcast.save()
+    # Publishing the latest revision (an open draft, for example) would remove
+    # the cover again. A cover chosen in that revision stays.
+    revision = podcast_page.latest_revision
+    if revision is not None and not revision.content.get("cover_image"):
+        revision.content["cover_image"] = image.pk
+        revision.save(update_fields=["content"])
 
 
 def _load_simplecast_detail_episodes(fixture_path: Path) -> tuple[SimplecastEpisode, ...]:
@@ -718,11 +743,11 @@ def _source_link_key(source_link: SourceLink) -> str:
     return f"{source_link.source}:{source_link.location}:{identifier}"
 
 
-def _get_or_create_episode_page(
+def _known_episode_metadata(
     podcast: Podcast,
     episode_source: EpisodeSourceData,
-) -> tuple[Episode, bool, EpisodeSourceMetadata | None]:
-    """Resolve the page and the one metadata row its identifiers agree on."""
+) -> EpisodeSourceMetadata | None:
+    """Return the one metadata row the episode's identifiers agree on, if any."""
     identities = {
         "matching_key": episode_source.matching_key,
         "rss_guid": episode_source.rss_guid,
@@ -745,16 +770,19 @@ def _get_or_create_episode_page(
             matches[metadata.pk] = metadata
     if len(matches) > 1:
         raise ValueError("Episode identity conflict: identifiers resolve to different pages.")
-    if matches:
-        metadata = next(iter(matches.values()))
-        if cast(Episode, metadata.episode).get_parent().pk != podcast.pk or any(
-            incoming and getattr(metadata, field) and incoming != getattr(metadata, field)
-            for field, incoming in identities.items()
-            if field != "matching_key"
-        ):
-            raise ValueError("Episode identity conflict: stored source identifiers disagree.")
-        return cast(Episode, metadata.episode), False, metadata
+    if not matches:
+        return None
+    metadata = next(iter(matches.values()))
+    if cast(Episode, metadata.episode).get_parent().pk != podcast.pk or any(
+        incoming and getattr(metadata, field) and incoming != getattr(metadata, field)
+        for field, incoming in identities.items()
+        if field != "matching_key"
+    ):
+        raise ValueError("Episode identity conflict: stored source identifiers disagree.")
+    return metadata
 
+
+def _create_episode_page(podcast: Podcast, episode_source: EpisodeSourceData) -> Episode:
     slug = _episode_slug(episode_source)
     existing = Episode.objects.child_of(podcast).filter(slug=slug).first()
     if existing is not None:
@@ -768,7 +796,12 @@ def _get_or_create_episode_page(
     episode = Episode(title=episode_source.title, slug=slug)
     _update_episode_page_fields(episode, episode_source, podcast=podcast)
     podcast.add_child(instance=episode)
-    return episode, True, None
+    return episode
+
+
+def _has_simplecast_detail(episode_source: EpisodeSourceData) -> bool:
+    simplecast = episode_source.simplecast
+    return simplecast is not None and simplecast.source_kind == "detail"
 
 
 def _source_lost_simplecast_data(
@@ -842,7 +875,7 @@ def _update_episode_metadata(
     episode_source: EpisodeSourceData,
     existing: EpisodeSourceMetadata | None,
 ) -> EpisodeSourceMetadata:
-    # Update only the row _get_or_create_episode_page resolved and checked.
+    # Update only the row _known_episode_metadata resolved and checked.
     # A second lookup here could pick another podcast's row by a weak
     # identifier and rebind it after the conflict check passed.
     metadata_fields = _episode_metadata_fields(episode, episode_source)
@@ -1109,8 +1142,6 @@ def _update_audio_record(
 ) -> None:
     audio_fields = cast(Any, audio)
     desired_user = audio_fields.user if audio_fields.user_id else _get_import_user()
-    desired_title = cast(str, metadata.source_title)
-    desired_subtitle = _audio_subtitle(metadata)
     desired_duration = None
     duration_seconds = _metadata_duration_seconds(metadata)
     if duration_seconds is not None:
@@ -1127,11 +1158,10 @@ def _update_audio_record(
     if audio_fields.user_id != desired_user.pk:
         audio_fields.user = desired_user
         needs_save = True
-    if audio_fields.title != desired_title:
-        audio_fields.title = desired_title
-        needs_save = True
-    if audio_fields.subtitle != desired_subtitle:
-        audio_fields.subtitle = desired_subtitle
+    if audio_fields.pk is None:
+        # Later on the title and subtitle belong to the editors.
+        audio_fields.title = metadata.source_title
+        audio_fields.subtitle = _audio_subtitle(metadata)
         needs_save = True
     if audio_fields.duration != desired_duration:
         audio_fields.duration = desired_duration

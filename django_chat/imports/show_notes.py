@@ -4,7 +4,7 @@ import re
 from collections.abc import Iterable
 from html import escape
 from typing import Any, cast
-from urllib.parse import urlparse
+from urllib.parse import ParseResult, urlparse
 from uuid import uuid4
 
 from bs4 import BeautifulSoup
@@ -243,7 +243,7 @@ def _sanitized_href(href: Any) -> str | None:
         return None
     candidate = href.strip()
     if candidate.lower().startswith("mailto:") and len(candidate) > len("mailto:"):
-        return candidate
+        return candidate if _parsed_url(candidate) is not None else None
     return _canonical_http_url(candidate)
 
 
@@ -458,7 +458,13 @@ def _structured_show_note_detail_blocks(
                 index += 1
                 continue
 
-        heading_text = node.get_text(" ", strip=True) if _is_heading_tag(node) else ""
+        # A heading block stores plain text only, so a heading with a link stays
+        # paragraph HTML (without an icon).
+        heading_text = (
+            node.get_text(" ", strip=True)
+            if _is_heading_tag(node) and not _contains_safe_link(node)
+            else ""
+        )
         if heading_text:
             label_key = _heading_label_key(node)
             section_nodes: list[PageElement] = []
@@ -494,7 +500,7 @@ def _structured_show_note_detail_blocks(
             report.added_structured_block = True
             continue
 
-        # Non-heading nodes (and empty heading tags) are preserved verbatim.
+        # Non-heading nodes (and empty or linked heading tags) are preserved verbatim.
         pending_nodes.append(node)
         index += 1
 
@@ -994,6 +1000,12 @@ def _list_item_has_non_link_text(item_tag: Tag) -> bool:
     return bool(re.search(r"[\w']+", text))
 
 
+def _contains_safe_link(node: PageElement) -> bool:
+    return isinstance(node, Tag) and any(
+        _sanitized_href(anchor.get("href")) for anchor in node.find_all("a")
+    )
+
+
 def _links_from_nodes(nodes: Iterable[PageElement]) -> list[dict[str, str]]:
     links: list[dict[str, str]] = []
     for node in nodes:
@@ -1036,18 +1048,27 @@ def _link_from_anchor(anchor: Tag) -> dict[str, str] | None:
     return {"title": title, "url": url}
 
 
+def _parsed_url(url: str) -> ParseResult | None:
+    try:
+        return urlparse(url)
+    except ValueError:  # e.g. "https://[example].org"
+        return None
+
+
 def _canonical_http_url(href: str) -> str | None:
     url = href.strip()
     if not url:
         return None
-    parsed = urlparse(url)
+    parsed = _parsed_url(url)
+    if parsed is None:
+        return None
     if parsed.scheme in {"http", "https"} and parsed.netloc:
         return url
     if parsed.scheme or url.startswith(("#", "/")):
         return None
     first_segment = url.split("/", maxsplit=1)[0]
     if "." in first_segment and " " not in first_segment:
-        return f"https://{url}"
+        return _canonical_http_url(f"https://{url}")
     return None
 
 

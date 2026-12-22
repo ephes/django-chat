@@ -9,6 +9,8 @@ from cast.models import Audio, Episode, Podcast, Season
 from django.apps import apps
 from django.core.management import call_command
 from django.test import override_settings
+from wagtail.images import get_image_model
+from wagtail.images.tests.utils import get_test_image_file
 from wagtail.models import Site
 
 from django_chat.imports.import_sample import (
@@ -648,6 +650,30 @@ def test_sample_import_skips_cover_download_when_already_set(tmp_path: Path) -> 
 
     assert first.podcast.pk == second.podcast.pk
     assert len(image_downloader.urls) == 1
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("draft_has_cover", [False, True])
+def test_publishing_an_open_podcast_draft_keeps_a_cover(
+    tmp_path: Path, draft_has_cover: bool
+) -> None:
+    with override_settings(MEDIA_ROOT=tmp_path):
+        podcast = cast(Any, import_django_chat_sample().podcast)
+        podcast.description = "Draft description"
+        chosen = None
+        if draft_has_cover:
+            chosen = get_image_model().objects.create(title="Chosen", file=get_test_image_file())
+            podcast.cover_image = chosen
+        podcast.save_revision()
+
+        import_django_chat_sample(cover_image_downloader=FakeImageDownloader())
+
+        imported = cast(Any, Podcast.objects.get()).cover_image
+        assert imported is not None
+        cast(Any, Podcast.objects.get()).get_latest_revision().publish()
+        published = cast(Any, Podcast.objects.get())
+        assert published.description == "Draft description"
+        assert published.cover_image == (chosen or imported)
 
 
 def _transcript_count() -> int:

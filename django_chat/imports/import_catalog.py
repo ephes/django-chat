@@ -200,6 +200,7 @@ def import_django_chat_catalog(
         catalog_source.source_data,
         copy_audio=False,
         cover_image_downloader=cover_image_downloader,
+        skip_incomplete_new_episodes=True,
     )
     audio_results: tuple[AudioCopyResult, ...] = ()
     if copy_audio:
@@ -231,7 +232,9 @@ def dry_run_catalog_import(catalog_source: CatalogSourceData) -> ImportPlan:
     """Build a catalog plan inside a rollback-only transaction."""
 
     with transaction.atomic():
-        result = import_django_chat_source_data(catalog_source.source_data)
+        result = import_django_chat_source_data(
+            catalog_source.source_data, skip_incomplete_new_episodes=True
+        )
         transaction.set_rollback(True)
     source_plan = build_import_plan(catalog_source.source_data)
     return ImportPlan(
@@ -241,6 +244,7 @@ def dry_run_catalog_import(catalog_source: CatalogSourceData) -> ImportPlan:
         source_link_count=source_plan.source_link_count,
         source_audio_byte_size=source_plan.source_audio_byte_size,
         episodes_kept=result.episodes_kept,
+        episodes_skipped=result.episodes_skipped,
     )
 
 

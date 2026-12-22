@@ -7,8 +7,19 @@
   the path without the query string, the exception class and the code lines;
   exception messages are left out and tokens in the path are masked, because
   they can contain form input, database rows or a password reset link.
+- `import_django_chat_catalog` no longer publishes a new episode without its
+  Simplecast detail record, which gave it a provisional address or no show
+  notes. It names these episodes (`episodes_skipped`); the next run adds them.
 - Feeds no longer join the words before and after a line break, and `<pre>`
   blocks keep their lines (site feed here, podcast feed through django-cast).
+- `--copy-audio` keeps an audio title and subtitle changed in Wagtail.
+- `--copy-cover-image` also adds the cover to an open draft of the podcast page.
+  Publishing the draft removed the cover again.
+- One malformed link in the show notes, such as `https://[example].org`, no
+  longer stops the whole import; the link keeps only its text. A malformed menu,
+  social or app link is left out instead of counting as a failed request.
+- A show-note heading that is a link keeps its link. It is stored as text
+  without an icon, because the heading block has no link.
 - Update django-cast on develop from `b55e2c98` to `5b609cfe` (0.2.71). Besides
   the feed text above, a control character in one episode no longer breaks the
   whole feed, "Generate again" transcribes again instead of returning the old

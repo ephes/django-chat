@@ -753,15 +753,17 @@ def _safe_link_url(value: Any) -> str | None:
     Imported source links (menu/social/distribution) are rendered straight into
     ``href`` attributes, so a ``javascript:`` / ``data:`` URL from a tampered or
     MITM'd upstream feed would be a stored-XSS vector. Drop anything that isn't
-    http(s) or mailto.
+    http(s) or mailto, and any URL that cannot be parsed.
     """
     text = _optional_str(value)
     if not text:
         return None
     candidate = text.strip()
-    if urlparse(candidate).scheme.lower() in _SAFE_LINK_SCHEMES:
-        return candidate
-    return None
+    try:
+        scheme = urlparse(candidate).scheme.lower()
+    except ValueError:  # e.g. "https://[example].org"
+        return None
+    return candidate if scheme in _SAFE_LINK_SCHEMES else None
 
 
 def _optional_bool(value: Any) -> bool | None:

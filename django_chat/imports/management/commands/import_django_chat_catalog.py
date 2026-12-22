@@ -12,6 +12,7 @@ from django_chat.imports.import_catalog import (
     load_live_catalog_source_data,
     timed_stream_audio_downloader,
 )
+from django_chat.imports.import_sample import ImportPlan, SampleImportResult
 
 
 class Command(BaseCommand):
@@ -117,7 +118,7 @@ class Command(BaseCommand):
 
         if options["dry_run"]:
             dry_run_plan = dry_run_catalog_import(catalog_source)
-            self._report_kept_episodes(dry_run_plan.episodes_kept)
+            self._report_incomplete_episodes(dry_run_plan)
             self.stdout.write(
                 self.style.SUCCESS(
                     "Dry-run catalog import rolled back: "
@@ -147,16 +148,26 @@ class Command(BaseCommand):
                 f"audio_created={imported.audio_created}, "
                 f"audio_copied={imported.audio_copied}, "
                 f"audio_skipped={imported.audio_skipped}, "
-                f"episodes_kept={len(imported.episodes_kept)}."
+                f"episodes_kept={len(imported.episodes_kept)}, "
+                f"episodes_skipped={len(imported.episodes_skipped)}."
             )
         )
-        self._report_kept_episodes(imported.episodes_kept)
+        self._report_incomplete_episodes(imported)
 
-    def _report_kept_episodes(self, slugs: tuple[str, ...]) -> None:
-        if slugs:
+    def _report_incomplete_episodes(self, result: SampleImportResult | ImportPlan) -> None:
+        if result.episodes_kept:
             self.stdout.write(
                 self.style.WARNING(
-                    f"{len(slugs)} known episode(s) left unchanged because Simplecast data "
-                    f"stored earlier was missing this time: {', '.join(slugs)}"
+                    f"{len(result.episodes_kept)} known episode(s) left unchanged because "
+                    "Simplecast data stored earlier was missing this time: "
+                    f"{', '.join(result.episodes_kept)}"
+                )
+            )
+        if result.episodes_skipped:
+            self.stdout.write(
+                self.style.WARNING(
+                    f"{len(result.episodes_skipped)} new episode(s) not imported because their "
+                    "Simplecast detail record was missing; rerun the import later: "
+                    f"{', '.join(result.episodes_skipped)}"
                 )
             )

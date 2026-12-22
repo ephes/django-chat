@@ -125,6 +125,8 @@ The repair criteria now cover both content shapes:
   preserved verbatim as the following `paragraph` block (rather than a single raw
   `<h3>` + paragraph). The same applies to any non-convertible section heading:
   its heading becomes an iconed block and its body is kept as raw HTML.
+- A heading with a usable link stays raw HTML with its section and has no icon,
+  because the heading block cannot hold the link.
 - The known three-link support boilerplate renders as one support CTA sentence
   with the support icon, not as a bare list of links.
 - Markdown-style hash prefixes on recognized show-note headings are stripped

@@ -22,6 +22,7 @@ from django_chat.imports.import_catalog import (
 from django_chat.imports.import_sample import (
     DownloadedAudioFile,
     ImportSourceData,
+    import_django_chat_source_data,
     load_sample_source_data,
 )
 from django_chat.imports.models import (
@@ -177,7 +178,7 @@ def test_missing_simplecast_data_leaves_known_episodes_unchanged(
     ],
 )
 def test_any_stored_detail_field_protects_from_a_list_copy(field: str, value: Any) -> None:
-    import_django_chat_catalog(_load_with_outage(EPISODE_DETAILS))
+    import_django_chat_source_data(_load_with_outage(EPISODE_DETAILS).source_data)
     EpisodeSourceMetadata.objects.filter(episode_number=3).update(**{field: value})
 
     result = import_django_chat_catalog(_load_with_outage(EPISODE_DETAILS)).import_result
@@ -188,7 +189,7 @@ def test_any_stored_detail_field_protects_from_a_list_copy(field: str, value: An
 
 @pytest.mark.django_db
 def test_known_episode_without_stored_simplecast_data_still_follows_the_source() -> None:
-    first = import_django_chat_catalog(_load_with_outage(EPISODE_LIST)).import_result
+    first = import_django_chat_source_data(_load_with_outage(EPISODE_LIST).source_data)
     assert first.episodes_created == 3
 
     # List data is more than RSS alone, and the detail record more than both.
@@ -199,6 +200,99 @@ def test_known_episode_without_stored_simplecast_data_still_follows_the_source()
     assert complete.episodes_kept == ()
     metadata = EpisodeSourceMetadata.objects.get(episode_number=3)
     assert metadata.simplecast_audio_file_url == "https://cdn.simplecast.test/3.mp3"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "outage",
+    [
+        # In the RSS feed, but not in the Simplecast list yet.
+        {"simplecast_max_pages": 1},
+        # Listed, but the request for its detail record failed.
+        {"broken": "https://api.simplecast.com/episodes/episode-1"},
+    ],
+)
+def test_new_episode_without_detail_record_waits_for_the_next_import(
+    monkeypatch: Any, outage: dict[str, Any]
+) -> None:
+    def load(**_kwargs: Any) -> CatalogSourceData:
+        options = dict(outage)
+        return _load_with_outage(options.pop("broken", ""), **options)
+
+    monkeypatch.setattr(
+        "django_chat.imports.management.commands.import_django_chat_catalog."
+        "load_live_catalog_source_data",
+        load,
+    )
+    for options, count in ((["--dry-run"], 0), ([], 2)):
+        stdout = StringIO()
+        call_command("import_django_chat_catalog", *options, stdout=stdout)
+        assert "1 new episode(s) not imported" in stdout.getvalue()
+        assert "rerun the import later: Catalog Episode 1\n" in stdout.getvalue()
+        assert Episode.objects.count() == EpisodeSourceMetadata.objects.count() == count
+    assert "episodes_created=2" in stdout.getvalue()
+    assert "episodes_skipped=1" in stdout.getvalue()
+
+    outage.clear()
+    stdout = StringIO()
+    call_command("import_django_chat_catalog", stdout=stdout)
+
+    assert "not imported" not in stdout.getvalue()
+    episode = Episode.objects.get(episode_number=1)
+    assert episode.slug == "catalog-episode-1"
+    assert [block.block_type for block in episode.body] == ["overview", "detail"]
+
+
+@pytest.mark.django_db
+def test_import_keeps_audio_title_and_subtitle_changed_in_wagtail(tmp_path: Path) -> None:
+    with override_settings(MEDIA_ROOT=tmp_path):
+        import_django_chat_catalog(
+            _load_with_outage(), copy_audio=True, audio_downloader=FakeStreamingAudioDownloader()
+        )
+        edited, moved = (
+            Audio.objects.get(django_chat_import_metadata__episode_metadata__episode_number=number)
+            for number in (3, 2)
+        )
+        assert (edited.title, edited.subtitle) == ("Catalog Episode 3", "Episode 3")
+        for audio in (edited, moved):
+            audio.title, audio.subtitle = "Edited title", "Edited subtitle"
+            audio.save()
+        # A new source file replaces the copy, not the texts.
+        EpisodeAudioImportMetadata.objects.filter(audio=moved).update(source_url="https://old.test")
+
+        result = import_django_chat_catalog(
+            _load_with_outage(), copy_audio=True, audio_downloader=FakeStreamingAudioDownloader()
+        ).import_result
+
+        assert result.audio_copied == 1
+        for audio in (edited, moved):
+            audio.refresh_from_db()
+            assert (audio.title, audio.subtitle) == ("Edited title", "Edited subtitle")
+
+
+@pytest.mark.django_db
+def test_malformed_link_does_not_stop_the_import() -> None:
+    catalog = _load_with_outage()
+    episodes = tuple(
+        replace(
+            episode,
+            simplecast=replace(
+                cast(Any, episode.simplecast),
+                long_description_html='<h3>Links</h3><ul><li><a href="https://[bad].test">Bad</a>'
+                '</li><li><a href="https://good.test">Good</a></li></ul>',
+            ),
+        )
+        for episode in catalog.source_data.episodes
+    )
+
+    import_django_chat_catalog(
+        replace(catalog, source_data=replace(catalog.source_data, episodes=episodes))
+    )
+
+    body = str(Episode.objects.get(episode_number=3).body)
+    assert "Bad" in body
+    assert "[bad]" not in body
+    assert "https://good.test" in body
 
 
 @pytest.mark.django_db
@@ -582,9 +676,35 @@ def _fake_catalog_source(*, extra_episode_count: int) -> CatalogSourceData:
     extra_rss = tuple(_extra_rss_episode(index) for index in range(extra_episode_count))
     rss_podcast = replace(sample.rss_podcast, episodes=(*sample.rss_podcast.episodes, *extra_rss))
     episodes = merge_episode_sources(rss_podcast.episodes, ())
-    # Keep the richer sample Simplecast data for the original fixtures.
-    by_key = {episode.matching_key: episode for episode in sample.episodes}
-    merged = tuple(by_key.get(episode.matching_key, episode) for episode in episodes)
+    # Keep the richer sample Simplecast data for the original fixtures. The
+    # catalog import creates episodes with a detail record only.
+    simplecast = {
+        episode.matching_key: episode.simplecast
+        for episode in sample.episodes
+        if episode.simplecast is not None
+    }
+    template = next(iter(simplecast.values()))
+    merged = tuple(
+        replace(
+            episode,
+            simplecast=replace(
+                simplecast.get(episode.matching_key)
+                or replace(
+                    template,
+                    id=f"simplecast-{episode.rss_guid}",
+                    guid=episode.rss_guid,
+                    slug=f"extra-{episode.episode_number}",
+                    title=episode.title,
+                    episode_number=episode.episode_number,
+                    season_number=None,
+                    audio_file_url=None,
+                    audio_file_size=None,
+                ),
+                source_kind="detail",
+            ),
+        )
+        for episode in episodes
+    )
     source_data = ImportSourceData(
         rss_podcast=rss_podcast,
         simplecast_podcast=sample.simplecast_podcast,
