@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from html import unescape
+from pathlib import Path
+from typing import Any, cast
 
 import pytest
 from cast.models import Audio, Episode
 from django.apps import apps
 from django.conf import settings
+from django.core.cache import cache
 from django.core.files.base import ContentFile
 from django.test import Client, override_settings
 from django.urls import resolve, reverse
@@ -88,6 +91,27 @@ def test_feeds_answer_matching_etag_with_not_modified(client: Client, feed_path:
     assert etag.startswith('W/"')
     assert not_modified.status_code == 304
     assert not_modified.content == b""
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("feed_path", ["latest_entries", "podcast"])
+def test_feeds_keep_words_and_code_lines_apart(
+    client: Client, feed_path: str, tmp_path: Path
+) -> None:
+    with override_settings(MEDIA_ROOT=tmp_path):
+        import_django_chat_sample(copy_audio=True, audio_downloader=FakeAudioDownloader())
+    episode = Episode.objects.get(episode_number=200)
+    html = "<p>First sentence.\nSecond with a\nbreak.</p><pre>a = 1\nb = 2</pre>"
+    cast(Any, episode).body = [("overview", [("paragraph", html)])]
+    episode.save()
+    cache.clear()
+
+    path = latest_entries_feed_path() if feed_path == "latest_entries" else podcast_feed_path()
+    content = unescape(client.get(path).content.decode())
+    cache.clear()
+
+    assert "<p>First sentence. Second with a break.</p>" in content
+    assert "<pre>a = 1\nb = 2</pre>" in content
 
 
 @pytest.mark.django_db

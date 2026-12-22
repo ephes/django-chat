@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Feeds no longer join the words before and after a line break, and `<pre>`
+  blocks keep their lines (site feed here, podcast feed through django-cast).
+- Update django-cast on develop from `b55e2c98` to `5b609cfe` (0.2.71). Besides
+  the feed text above, a control character in one episode no longer breaks the
+  whole feed, "Generate again" transcribes again instead of returning the old
+  text, deleting a contributor no longer breaks older episode revisions, and
+  the audio search finds tags and subtitles after one `update_index` run. No
+  database migration is needed.
 - Keep stored data when Simplecast fails during an import. A missing episode
   list or detail record no longer gives known episodes a new address, empties
   their source metadata or copies their audio again, and a failed podcast,

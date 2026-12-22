@@ -9,6 +9,7 @@ from uuid import uuid4
 from cast.feeds import LatestEntriesFeed
 from cast.models import Episode, Podcast, Post
 from cast.models.repository import FeedContext
+from cast.presenters import join_html_lines
 from django.core.cache import cache
 from django.http import HttpRequest, HttpResponseBase
 from django.template.loader import render_to_string
@@ -107,5 +108,5 @@ class DjangoChatLatestEntriesFeed(LatestEntriesFeed):
             f"cast/{repository.template_base_dir}/post_body.html",
             context=context,
             request=self.request,
-        ).replace("\n", "")
-        return cast(SafeText, description)
+        )
+        return cast(SafeText, join_html_lines(description).strip())
