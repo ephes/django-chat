@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The new-episode guide also finds episodes that were imported but have no
+  contributors or transcript yet, and warns that the first show-note link is
+  not always the guest's (`docs/new-episode.md`).
 - Deploys no longer rebuild the search index; a daily timer does. Saved pages are
   still found at once. After an update of django-cast or Wagtail whose release
   notes ask for `update_index`, start `django-chat-search-index.service` once

@@ -47,6 +47,11 @@ catalog, in the same order. If the two sources disagree, wait and look again
 later; do not import. The import only takes the newest consecutive entries;
 check older gaps by GUID in Wagtail instead.
 
+An episode that staging already has can still be unfinished: the import brings
+no contributors and no transcript. Also run the script in
+[step 7](#7-verify). For each episode it lists without transcript URLs,
+continue with step 3.
+
 ## 2. Import episode and audio
 
 Plan first, then import. Pass `--guid` once per new episode.
@@ -86,8 +91,10 @@ with the links of their latest episode. It also turns diarization on for the
 audio.
 
 **Check:** spelling of the guest's name and the guest's link. A new guest
-gets the first show-note link, which is usually their own site; if it is not,
-pass the right one. Then apply:
+gets the first show-note link. That is often their own site, but it can be
+anything: for episode 212 it was a donation page. If it is not the guest's,
+pass the right one with `--guest-url`, for example their profile further down
+the list. Then apply:
 
 ```bash
 just staging-manage prepare_django_chat_episode <page-id> --apply
@@ -134,9 +141,9 @@ when the passage counts above already carry the guest's name.
 the episode's transcript > *Passages to check*). The filter
 *Without a speaker* lists every passage that has no name yet. For each one,
 read it with its neighbours on the transcript page and pick the speaker in
-*Resolution*; save each page of 50. Episode 211 had 97 such passages, most
-of them one-liners such as "Yeah." or "Hi.", and halves of sentences split at a
-turn change.
+*Resolution*; save each page of 50. Episode 211 had 97 such passages, episode
+212 had 18, most of them one-liners such as "Yeah." or "Hi.", and halves of
+sentences split at a turn change.
 
 Do not skip this step: the episode's transcript page groups consecutive
 passages under one speaker heading, so a passage without a name appears under
@@ -157,7 +164,8 @@ the places where the speaker changes most often:
 A passage under the wrong name is corrected the same way: filter
 *All passages*, find it by its time, choose the right speaker. The automatic
 guest rule can put a host's half-sentence under the guest where a segment
-straddles a turn change.
+straddles a turn change. In episode 212 that happened four times, each time in
+a passage of at most three seconds next to a host's.
 
 Your choices are stored as decisions next to Voxhelm's untouched suggestions,
 and the public transcript files are rewritten from both on every save. A wrong
