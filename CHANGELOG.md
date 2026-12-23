@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Deploys no longer rebuild the search index; a daily timer does. Saved pages are
+  still found at once. After an update of django-cast or Wagtail whose release
+  notes ask for `update_index`, start `django-chat-search-index.service` once
+  (`docs/deployment.md`, "Search Index").
 - Imports skip episodes that Simplecast marks as hidden and name them
   (`episodes_hidden`); until now they went live. An episode imported before it
   was hidden stays unchanged, and the command names it as still public, so that

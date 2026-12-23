@@ -68,6 +68,25 @@ through media storage or a CDN retain their own cache policies and are
 unaffected by this middleware. The three flags are set in ops-control's
 `inventories/prod/host_vars/staging.yml`.
 
+## Search Index
+
+Wagtail puts a page into the search index as soon as it is saved, and removes it
+when it is deleted. A deploy does not rebuild the index;
+`django-chat-search-index.timer` does that daily at 06:30 UTC.
+
+**When updating django-cast or Wagtail**, look in the release notes (django-cast:
+"Upgrade actions") for `update_index`. If they ask for it, start the timer's
+service once after the deploy, otherwise searches miss the new fields until the
+next morning:
+
+```sh
+ssh root@staging.wersdoerfer.de systemctl start django-chat-search-index.service
+```
+
+The command returns when the rebuild is done (about two minutes) and fails if the
+rebuild failed. Details: ops-control `docs/PYINFRA.md`, "Search index of the
+Wagtail sites".
+
 ## Proxy
 
 The staging host's Traefik belongs to ops-control. The `django_chat` deploy

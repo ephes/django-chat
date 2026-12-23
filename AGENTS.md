@@ -4,7 +4,9 @@
 
 This repository is the self-hosted Django Chat site based on Django, Wagtail,
 and django-cast (tracked from django-cast's `develop` branch via
-`[tool.uv.sources]` in `pyproject.toml`; `uv.lock` pins the commit). Current
+`[tool.uv.sources]` in `pyproject.toml`; `uv.lock` pins the commit). When updating
+django-cast or Wagtail, check the release notes for `update_index`: a deploy does
+not run it (`docs/deployment.md`, "Search Index"). Current
 status, staging URLs and open work: `README.md` and
 `docs/implementation-status.md`.
 
