@@ -14,10 +14,9 @@ from django.core.files.base import ContentFile
 from django.core.files.storage import FileSystemStorage
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.test import override_settings
 
 from django_chat.imports import new_episode
-from django_chat.imports.import_sample import ImportPlan, import_django_chat_sample
+from django_chat.imports.import_sample import ImportPlan
 from django_chat.imports.management.commands import import_django_chat_new_episodes
 from django_chat.imports.new_episode import (
     Contributor,
@@ -25,7 +24,6 @@ from django_chat.imports.new_episode import (
     ContributorVoiceReference,
     EpisodeContributor,
 )
-from django_chat.imports.tests.test_seed_diarized_demo import _FakeAudioDownloader
 
 Transcript: Any = cast_models.Transcript
 
@@ -35,14 +33,11 @@ WILL, CARLTON, GUEST = "Will Vincent", "Carlton Gibson", "Andrew Miller"
 
 
 @pytest.fixture()
-def sample(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
+def sample(sample_catalog_with_audio: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # The private sidecar storage is resolved when the model loads, below the
     # repository's test media root; keep this module's sidecars in tmp_path.
     private = FileSystemStorage(location=tmp_path / "private")
     monkeypatch.setattr(Transcript._meta.get_field("speakers"), "storage", private)
-    with override_settings(MEDIA_ROOT=tmp_path):
-        import_django_chat_sample(copy_audio=True, audio_downloader=_FakeAudioDownloader())
-        yield
 
 
 def make_host(name: str, slug: str, url: str) -> tuple[Any, Any]:

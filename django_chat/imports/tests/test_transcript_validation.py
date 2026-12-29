@@ -7,19 +7,17 @@ from django.apps import apps
 from django.core.files.base import ContentFile
 
 from django_chat.imports import staging_transcripts as staging
-from django_chat.imports.import_sample import import_django_chat_sample
 from django_chat.imports.tests.test_staging_transcripts import (
-    FakeAudioDownloader,
     _custom_player_html,
     _podlove_segment,
 )
 
 
 @pytest.fixture
-def episode(settings, tmp_path):
-    settings.MEDIA_ROOT = tmp_path
-    result = import_django_chat_sample(copy_audio=True, audio_downloader=FakeAudioDownloader())
-    episode = next(e for e in result.episodes if e.slug == "django-tasks-jake-howard")
+def episode(sample_catalog_with_audio):
+    episode = next(
+        e for e in sample_catalog_with_audio.episodes if e.slug == "django-tasks-jake-howard"
+    )
     episode.refresh_from_db()
     return episode
 

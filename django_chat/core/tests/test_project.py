@@ -38,6 +38,14 @@ def test_cast_404_handler_renders_without_static_manifest(client: Client) -> Non
     assert response.status_code == 404
 
 
+@pytest.mark.django_db
+def test_root_redirects_to_episode_index(client: Client) -> None:
+    response = client.get("/")
+
+    assert response.status_code == 302
+    assert response["Location"] == reverse("django_chat_episode_index")
+
+
 def test_cast_app_dependencies_use_django_cast_defaults() -> None:
     installed_apps = list(settings.INSTALLED_APPS)
 

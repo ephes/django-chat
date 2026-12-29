@@ -22,7 +22,6 @@ from django.urls import reverse
 from wagtail.models import Page, PageViewRestriction
 
 from django_chat.core import feeds as chat_feeds
-from django_chat.imports.import_sample import DownloadedAudio, import_django_chat_sample
 
 
 @pytest.fixture(autouse=True)
@@ -35,11 +34,9 @@ def _clear_feed_cache() -> Iterator[None]:
 
 
 @pytest.fixture
-def sample_podcast(settings: Any, tmp_path: Any) -> Podcast:
-    # Copy (fake) audio so every episode qualifies for the feed, which only
+def sample_podcast(sample_catalog_with_audio: Any) -> Podcast:
+    # With (fake) audio every episode qualifies for the feed, which only
     # lists episodes with podcast audio.
-    settings.MEDIA_ROOT = tmp_path
-    import_django_chat_sample(copy_audio=True, audio_downloader=FakeAudioDownloader())
     return Podcast.objects.get(slug=django_settings.DJANGO_CHAT_PODCAST_SLUG)
 
 
@@ -331,13 +328,3 @@ def test_public_episodes_still_render_in_index_and_embed(
 
 def embed_path(episode: Episode) -> str:
     return reverse("django_chat_episode_embed", kwargs={"episode_slug": episode.slug})
-
-
-class FakeAudioDownloader:
-    def __call__(self, source_url: str) -> DownloadedAudio:
-        return DownloadedAudio(
-            content=f"fake audio bytes for {source_url}".encode(),
-            content_type="audio/mpeg",
-            content_length=len(f"fake audio bytes for {source_url}".encode()),
-            filename="sample.mp3",
-        )

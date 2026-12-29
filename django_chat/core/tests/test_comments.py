@@ -12,8 +12,6 @@ from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 from django_comments.models import Comment
 
-from django_chat.imports.import_sample import import_django_chat_sample
-
 EPISODE_SLUG = "django-tasks-jake-howard"
 
 
@@ -87,8 +85,8 @@ def test_comment_urls_are_mounted() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_comments_section_absent_when_flag_disabled(client: Client) -> None:
-    import_django_chat_sample()
     content = client.get(_episode_detail_path()).content.decode()
     assert 'class="comments-section' not in content
     assert "js-comments-form" not in content
@@ -96,9 +94,9 @@ def test_comments_section_absent_when_flag_disabled(client: Client) -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 @override_settings(CAST_COMMENTS_ENABLED=True)
 def test_comments_section_renders_django_chat_markup_when_enabled(client: Client) -> None:
-    import_django_chat_sample()
     _enable_comments_on_imported_episode()
     response = client.get(_episode_detail_path())
     assert response.status_code == 200  # not a 500 from a missing reverse
@@ -132,12 +130,12 @@ def test_comment_posted_page_uses_site_shell() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_no_js_post_rejected_when_comments_globally_disabled(client: Client) -> None:
     # The episode template only HIDES the UI when comments are off; the post
     # endpoint must also refuse to create a comment server-side. Here the
     # per-object toggles are on but the global CAST_COMMENTS_ENABLED flag is off
     # (default), so comments_are_enabled is False and the POST must be rejected.
-    import_django_chat_sample()
     _enable_comments_on_imported_episode()
     episode = Episode.objects.get(slug=EPISODE_SLUG)
     comment_model = django_comments.get_model()
@@ -150,11 +148,11 @@ def test_no_js_post_rejected_when_comments_globally_disabled(client: Client) -> 
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 @override_settings(CAST_COMMENTS_ENABLED=True)
 def test_ajax_post_rejected_when_comments_disabled_per_object(client: Client) -> None:
     # Global flag and podcast switch on, but this specific episode is opted out,
     # so the AJAX post endpoint must reject a direct POST too.
-    import_django_chat_sample()
     episode = Episode.objects.get(slug=EPISODE_SLUG)
     blog = episode.blog
     blog.comments_enabled = True
@@ -175,11 +173,11 @@ def test_ajax_post_rejected_when_comments_disabled_per_object(client: Client) ->
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 @override_settings(CAST_COMMENTS_ENABLED=True)
 def test_ajax_post_accepted_when_comments_enabled(client: Client) -> None:
     # The server-side gate must not over-reject: with the global flag and both
     # per-object toggles on, a valid POST still creates a comment.
-    import_django_chat_sample()
     _enable_comments_on_imported_episode()
     episode = Episode.objects.get(slug=EPISODE_SLUG)
     comment_model = django_comments.get_model()
@@ -203,11 +201,11 @@ def test_author_edit_delete_urls_are_mounted() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 @override_settings(CAST_COMMENTS_ENABLED=True, CAST_COMMENTS_ALLOW_AUTHOR_EDITS=True)
 def test_author_controls_render_for_own_comment(client: Client) -> None:
     # With the feature on and the session owning a public, unanswered comment,
     # the edit/delete controls + hidden raw source render in our local template.
-    import_django_chat_sample()
     _enable_comments_on_imported_episode()
     episode = Episode.objects.get(slug=EPISODE_SLUG)
     comment = _create_public_comment(episode)
@@ -223,11 +221,11 @@ def test_author_controls_render_for_own_comment(client: Client) -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 @override_settings(CAST_COMMENTS_ENABLED=True, CAST_COMMENTS_ALLOW_AUTHOR_EDITS=False)
 def test_author_controls_absent_when_feature_disabled(client: Client) -> None:
     # Same owned, public comment, but the feature flag is off: no author controls
     # and no raw source should render (comment_action_context early-returns).
-    import_django_chat_sample()
     _enable_comments_on_imported_episode()
     episode = Episode.objects.get(slug=EPISODE_SLUG)
     comment = _create_public_comment(episode)
@@ -240,11 +238,11 @@ def test_author_controls_absent_when_feature_disabled(client: Client) -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 @override_settings(CAST_COMMENTS_ENABLED=True, CAST_COMMENTS_ALLOW_AUTHOR_EDITS=True)
 def test_author_controls_absent_for_comment_not_owned(client: Client) -> None:
     # The feature is on and the comment is public, but the session does not own
     # it (no ownership seeded), so a different visitor sees no edit/delete links.
-    import_django_chat_sample()
     _enable_comments_on_imported_episode()
     episode = Episode.objects.get(slug=EPISODE_SLUG)
     _create_public_comment(episode)

@@ -1,13 +1,16 @@
 import json
 import os
+import sqlite3
 import subprocess
 import sys
+from contextlib import closing
 from pathlib import Path
 
 import pytest
 from django.apps import apps
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.db import connection
 from django.test import override_settings
 
 from django_chat.core.staticfiles import minify_css
@@ -390,7 +393,20 @@ print(client.get("/missing/").status_code)
 """
 
 
+def _copy_migrated_test_database(target: Path) -> None:
+    """Spare a subprocess the migrations that built the SQLite test database.
+
+    With another database the target stays empty and the subprocess migrates it.
+    """
+    if connection.vendor == "sqlite":
+        connection.ensure_connection()
+        with closing(sqlite3.connect(target)) as copy:
+            connection.connection.backup(copy)
+
+
+@pytest.mark.django_db
 def test_production_logs_failed_requests_without_submitted_values(tmp_path: Path) -> None:
+    _copy_migrated_test_database(tmp_path / "db.sqlite3")
     env = {
         "PATH": os.environ["PATH"],
         "DJANGO_READ_DOT_ENV_FILE": "False",

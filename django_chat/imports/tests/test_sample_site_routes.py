@@ -14,24 +14,20 @@ from django.core.files.base import ContentFile
 from django.test import Client, override_settings
 from django.urls import resolve, reverse
 
-from django_chat.imports.import_sample import DownloadedAudio, import_django_chat_sample
+from django_chat.imports.import_sample import (
+    DownloadedAudio,
+    SampleImportResult,
+    import_django_chat_sample,
+)
 from django_chat.imports.models import EpisodeSourceMetadata, PodcastSourceLink
 
 
 @pytest.mark.django_db
-def test_root_redirects_to_episode_index(client: Client) -> None:
-    response = client.get("/")
-
-    assert response.status_code == 302
-    assert response["Location"] == episode_index_path()
-
-
-@pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_trailing_slash_redirects_pin_public_url_contract(client: Client) -> None:
     # APPEND_SLASH must keep redirecting the no-slash forms of the known public
     # URLs to their canonical slashed routes, so a future routing change cannot
     # silently 404 a path a podcast listener or directory may already hold.
-    import_django_chat_sample()
     slug = podcast_slug()
     cases = [
         (f"/{slug}", f"/{slug}/"),
@@ -48,11 +44,10 @@ def test_trailing_slash_redirects_pin_public_url_contract(client: Client) -> Non
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_feed_rss_alias_redirects_to_podcast_feed(client: Client) -> None:
     # The optional friendly feed alias permanently redirects to the canonical
     # generated podcast feed route (it does not become a second canonical URL).
-    import_django_chat_sample()
-
     response = client.get("/feed/rss.xml")
 
     assert response.status_code == 301
@@ -60,12 +55,11 @@ def test_feed_rss_alias_redirects_to_podcast_feed(client: Client) -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_episodes_feed_rss_stays_latest_entries_not_podcast_feed(client: Client) -> None:
     # /episodes/feed/rss.xml is the latest-entries/site feed and must keep
     # serving directly — never redirect to the podcast feed (per the cutover
     # plan, those are different feeds).
-    import_django_chat_sample()
-
     response = client.get(latest_entries_feed_path())
 
     assert response.status_code == 200
@@ -74,11 +68,11 @@ def test_episodes_feed_rss_stays_latest_entries_not_podcast_feed(client: Client)
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 @pytest.mark.parametrize("feed_path", ["latest_entries", "podcast"])
 def test_feeds_answer_matching_etag_with_not_modified(client: Client, feed_path: str) -> None:
     # Both the project's site feed route and the django-cast podcast feed
     # revalidate through ETag, so polling clients get a bodyless 304.
-    import_django_chat_sample()
     path = latest_entries_feed_path() if feed_path == "latest_entries" else podcast_feed_path()
     if feed_path == "latest_entries":
         assert resolve(path).url_name == "django_chat_latest_entries_feed"
@@ -94,6 +88,7 @@ def test_feeds_answer_matching_etag_with_not_modified(client: Client, feed_path:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 @pytest.mark.parametrize("feed_path", ["latest_entries", "podcast"])
 def test_feeds_keep_words_and_code_lines_apart(
     client: Client, feed_path: str, tmp_path: Path
@@ -115,9 +110,8 @@ def test_feeds_keep_words_and_code_lines_apart(
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_podcast_feed_omits_duplicated_itunes_summary(client: Client) -> None:
-    import_django_chat_sample()
-
     content = client.get(podcast_feed_path()).content
 
     assert settings.CAST_FEED_ITUNES_SUMMARY is False
@@ -126,11 +120,10 @@ def test_podcast_feed_omits_duplicated_itunes_summary(client: Client) -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_imported_sample_index_renders_django_chat_theme_and_source_links(
     client: Client,
 ) -> None:
-    import_django_chat_sample()
-
     response = client.get(episode_index_path())
 
     assert response.status_code == 200
@@ -179,10 +172,10 @@ def test_imported_sample_index_renders_django_chat_theme_and_source_links(
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_imported_sample_index_hides_platform_section_without_distribution_links(
     client: Client,
 ) -> None:
-    import_django_chat_sample()
     PodcastSourceLink.objects.filter(location="distribution").update(is_visible=False)
 
     response = client.get(episode_index_path())
@@ -194,10 +187,10 @@ def test_imported_sample_index_hides_platform_section_without_distribution_links
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_imported_sample_index_falls_back_to_source_episode_number(
     client: Client,
 ) -> None:
-    import_django_chat_sample()
     Episode.objects.filter(slug="django-tasks-jake-howard").update(episode_number=None)
 
     response = client.get(episode_index_path())
@@ -212,10 +205,10 @@ def test_imported_sample_index_falls_back_to_source_episode_number(
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_imported_sample_index_handles_missing_episode_number(
     client: Client,
 ) -> None:
-    import_django_chat_sample()
     Episode.objects.filter(slug="django-tasks-jake-howard").update(episode_number=None)
     EpisodeSourceMetadata.objects.filter(
         episode__slug="django-tasks-jake-howard",
@@ -233,16 +226,15 @@ def test_imported_sample_index_handles_missing_episode_number(
 
 @pytest.mark.django_db
 def test_manual_episode_without_source_metadata_renders_without_badge_errors(
-    client: Client,
+    client: Client, sample_catalog: SampleImportResult
 ) -> None:
-    result = import_django_chat_sample()
     manual_episode = Episode(
         title="Manual CMS Episode",
         slug="manual-cms-episode",
         body=[("overview", [("paragraph", "Manual episode summary.")])],
         episode_number=None,
     )
-    result.podcast.add_child(instance=manual_episode)
+    sample_catalog.podcast.add_child(instance=manual_episode)
 
     index_response = client.get(episode_index_path())
     detail_response = client.get(episode_detail_path("manual-cms-episode"))
@@ -262,11 +254,10 @@ def test_manual_episode_without_source_metadata_renders_without_badge_errors(
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_imported_sample_feed_detail_renders_rss_without_distribution_links(
     client: Client,
 ) -> None:
-    import_django_chat_sample()
-
     response = client.get(feed_detail_path())
 
     assert response.status_code == 200
@@ -299,9 +290,8 @@ def test_imported_sample_feed_detail_renders_rss_without_distribution_links(
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_feed_detail_canonical_drops_query_strings(client: Client) -> None:
-    import_django_chat_sample()
-
     response = client.get(f"{feed_detail_path()}?utm_source=review")
 
     assert response.status_code == 200
@@ -312,11 +302,10 @@ def test_feed_detail_canonical_drops_query_strings(client: Client) -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_imported_sample_episode_detail_renders_without_copied_audio(
     client: Client,
 ) -> None:
-    import_django_chat_sample()
-
     response = client.get(episode_detail_path("django-tasks-jake-howard"))
 
     assert response.status_code == 200
@@ -342,11 +331,10 @@ def test_imported_sample_episode_detail_renders_without_copied_audio(
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_imported_sample_episode_detail_renders_structured_legacy_h4_sections(
     client: Client,
 ) -> None:
-    import_django_chat_sample()
-
     response = client.get(episode_detail_path("how-to-learn-django"))
 
     assert response.status_code == 200
@@ -361,6 +349,7 @@ def test_imported_sample_episode_detail_renders_structured_legacy_h4_sections(
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_imported_sample_episode_detail_renders_copied_audio(
     client: Client,
     tmp_path: Any,
@@ -392,6 +381,7 @@ def test_imported_sample_episode_detail_renders_copied_audio(
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_imported_sample_episode_surfaces_attached_generated_transcript(
     client: Client,
     tmp_path: Any,
@@ -454,8 +444,10 @@ def test_imported_sample_episode_surfaces_attached_generated_transcript(
 
 
 @pytest.mark.django_db
-def test_source_links_are_persisted_for_template_rendering() -> None:
-    first_result = import_django_chat_sample()
+def test_source_links_are_persisted_for_template_rendering(
+    sample_catalog: SampleImportResult,
+) -> None:
+    first_result = sample_catalog
     source_link_ids = set(PodcastSourceLink.objects.values_list("id", flat=True))
 
     second_result = import_django_chat_sample()

@@ -14,20 +14,7 @@ from django.core.management import call_command
 from django.test import Client, override_settings
 from django.urls import reverse
 
-from django_chat.imports.import_sample import DownloadedAudio, import_django_chat_sample
-
 DEMO_SPEAKERS = {"Will Vincent", "Carlton Gibson", "Jake Howard"}
-
-
-class _FakeAudioDownloader:
-    def __call__(self, source_url: str) -> DownloadedAudio:
-        content = b"fake audio bytes"
-        return DownloadedAudio(
-            content=content,
-            content_type="audio/mpeg",
-            content_length=len(content),
-            filename="sample.mp3",
-        )
 
 
 def _attach_plain_transcript(audio: Audio, segments: int = 12) -> Any:
@@ -49,9 +36,9 @@ def _attach_plain_transcript(audio: Audio, segments: int = 12) -> Any:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog_with_audio")
 def test_seed_labels_cues_and_assigns_visible_contributors(tmp_path: Path) -> None:
     with override_settings(MEDIA_ROOT=tmp_path):
-        import_django_chat_sample(copy_audio=True, audio_downloader=_FakeAudioDownloader())
         episode = Episode.objects.get(slug="django-tasks-jake-howard")
         assert episode.podcast_audio is not None
         _attach_plain_transcript(episode.podcast_audio)
@@ -85,9 +72,9 @@ def test_seed_labels_cues_and_assigns_visible_contributors(tmp_path: Path) -> No
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog_with_audio")
 def test_seed_is_idempotent(tmp_path: Path) -> None:
     with override_settings(MEDIA_ROOT=tmp_path):
-        import_django_chat_sample(copy_audio=True, audio_downloader=_FakeAudioDownloader())
         episode = Episode.objects.get(slug="django-tasks-jake-howard")
         _attach_plain_transcript(episode.podcast_audio)
 
@@ -114,11 +101,11 @@ def test_seed_is_idempotent(tmp_path: Path) -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog_with_audio")
 def test_seed_refuses_without_debug_or_flag(tmp_path: Path) -> None:
     from django.core.management.base import CommandError
 
     with override_settings(MEDIA_ROOT=tmp_path, DEBUG=False):
-        import_django_chat_sample(copy_audio=True, audio_downloader=_FakeAudioDownloader())
         episode = Episode.objects.get(slug="django-tasks-jake-howard")
         transcript = _attach_plain_transcript(episode.podcast_audio)
         with transcript.podlove.open("r") as handle:
@@ -133,9 +120,9 @@ def test_seed_refuses_without_debug_or_flag(tmp_path: Path) -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog_with_audio")
 def test_seed_runs_when_debug_is_on(tmp_path: Path) -> None:
     with override_settings(MEDIA_ROOT=tmp_path, DEBUG=True):
-        import_django_chat_sample(copy_audio=True, audio_downloader=_FakeAudioDownloader())
         episode = Episode.objects.get(slug="django-tasks-jake-howard")
         _attach_plain_transcript(episode.podcast_audio)
 
@@ -147,9 +134,9 @@ def test_seed_runs_when_debug_is_on(tmp_path: Path) -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog_with_audio")
 def test_seed_keeps_original_transcript_when_write_fails(tmp_path: Path, monkeypatch) -> None:
     with override_settings(MEDIA_ROOT=tmp_path):
-        import_django_chat_sample(copy_audio=True, audio_downloader=_FakeAudioDownloader())
         episode = Episode.objects.get(slug="django-tasks-jake-howard")
         transcript = _attach_plain_transcript(episode.podcast_audio)
         original_name = transcript.podlove.name
@@ -169,9 +156,9 @@ def test_seed_keeps_original_transcript_when_write_fails(tmp_path: Path, monkeyp
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog_with_audio")
 def test_seed_reruns_keep_transcript_name_within_field_length(tmp_path: Path) -> None:
     with override_settings(MEDIA_ROOT=tmp_path):
-        import_django_chat_sample(copy_audio=True, audio_downloader=_FakeAudioDownloader())
         episode = Episode.objects.get(slug="django-tasks-jake-howard")
         transcript = _attach_plain_transcript(episode.podcast_audio)
         max_length = transcript._meta.get_field("podlove").max_length

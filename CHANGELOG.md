@@ -31,6 +31,8 @@
 - Update sqlparse to 0.6.1 (CVE-2026-112307).
 - The test for the feed's show artwork no longer fails when the whole suite runs;
   an earlier test had left its feed in the cache.
+- The test suite is faster: test modules share one import of the sample catalog
+  (`sample_catalog` fixtures, `docs/local-development.md`).
 - The browser test for the transcript's loading state no longer fails now and
   then; it holds the response until it has seen the state.
 - The new-episode guide also finds episodes that were imported but have no

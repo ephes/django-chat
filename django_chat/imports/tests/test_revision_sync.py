@@ -12,7 +12,6 @@ from cast.models import Episode
 from django.apps import apps as django_apps
 from django.core.management import call_command
 
-from django_chat.imports.import_sample import DownloadedAudio, import_django_chat_sample
 from django_chat.imports.models import EpisodeSourceMetadata
 from django_chat.imports.revision_sync import sync_episode_revisions
 from django_chat.imports.show_note_backfill import sanitize_imported_episode_bodies
@@ -21,26 +20,6 @@ sync_migration = import_module("django_chat.imports.migrations.0021_sync_latest_
 
 UNSAFE_LINK = '<a href="javascript:alert(1)" onclick="y()">d</a>'
 UNSAFE_HTML = '<p>Hi <a href="javascript:alert(1)" onclick="x()">there</a></p>'
-
-
-def _fake_audio(source_url: str) -> DownloadedAudio:
-    content = b"fake audio bytes"
-    return DownloadedAudio(
-        content=content,
-        content_type="audio/mpeg",
-        content_length=len(content),
-        filename="sample.mp3",
-    )
-
-
-@pytest.fixture(autouse=True)
-def _media_root(tmp_path, settings) -> None:
-    settings.MEDIA_ROOT = tmp_path
-
-
-def _import() -> None:
-    # Episodes need audio to pass cast's publication policy.
-    import_django_chat_sample(copy_audio=True, audio_downloader=_fake_audio)
 
 
 def _body_with(html: str) -> list[Any]:
@@ -70,7 +49,6 @@ def _revision_body(episode: Episode) -> list[Any]:
 
 def _published_episode_with_stale_revision() -> Episode:
     """An imported episode an editor published, then a live-only repair."""
-    _import()
     episode = EpisodeSourceMetadata.objects.get(episode_number=200).episode
     episode.body = _body_with(UNSAFE_HTML)
     episode.comments_enabled = False
@@ -87,6 +65,7 @@ def _published_episode_with_stale_revision() -> Episode:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog_with_audio")
 def test_migration_aligns_latest_revision_so_republish_changes_nothing() -> None:
     episode = _published_episode_with_stale_revision()
     live_body = _body_list(episode)
@@ -107,6 +86,7 @@ def test_migration_aligns_latest_revision_so_republish_changes_nothing() -> None
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog_with_audio")
 def test_sync_is_idempotent() -> None:
     episode = _published_episode_with_stale_revision()
 
@@ -127,6 +107,7 @@ def test_sync_is_idempotent() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog_with_audio")
 def test_dry_run_writes_nothing() -> None:
     episode = _published_episode_with_stale_revision()
     revision = episode.get_latest_revision()
@@ -142,8 +123,8 @@ def test_dry_run_writes_nothing() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog_with_audio")
 def test_pending_draft_is_repaired_in_place_reported_and_never_published() -> None:
-    _import()
     episode = EpisodeSourceMetadata.objects.get(episode_number=200).episode
     episode.save_revision().publish()
     episode.refresh_from_db()
@@ -189,8 +170,8 @@ def test_pending_draft_is_repaired_in_place_reported_and_never_published() -> No
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog_with_audio")
 def test_episodes_without_revisions_are_left_alone() -> None:
-    _import()
 
     result = sync_episode_revisions(
         Episode=Episode, EpisodeSourceMetadata=EpisodeSourceMetadata, write=True
@@ -202,8 +183,8 @@ def test_episodes_without_revisions_are_left_alone() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog_with_audio")
 def test_sanitize_backfill_keeps_latest_revision_in_step() -> None:
-    _import()
     episode = EpisodeSourceMetadata.objects.get(episode_number=200).episode
     episode.body = _body_with(UNSAFE_HTML)
     episode.save_revision().publish()
@@ -218,8 +199,8 @@ def test_sanitize_backfill_keeps_latest_revision_in_step() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog_with_audio")
 def test_sanitize_backfill_repairs_pending_draft_without_publishing() -> None:
-    _import()
     episode = EpisodeSourceMetadata.objects.get(episode_number=200).episode
     episode.save_revision().publish()
     episode.refresh_from_db()
@@ -239,8 +220,8 @@ def test_sanitize_backfill_repairs_pending_draft_without_publishing() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog_with_audio")
 def test_command_reports_divergent_drafts_and_defaults_to_dry_run() -> None:
-    _import()
     episode = EpisodeSourceMetadata.objects.get(episode_number=200).episode
     episode.save_revision().publish()
     episode.refresh_from_db()
@@ -262,6 +243,7 @@ def test_command_reports_divergent_drafts_and_defaults_to_dry_run() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog_with_audio")
 def test_migration_works_with_historical_models() -> None:
     from django.db import connection
     from django.db.migrations.executor import MigrationExecutor
@@ -282,8 +264,8 @@ def test_migration_works_with_historical_models() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog_with_audio")
 def test_draft_repair_keeps_editor_rich_text_and_icon_overrides() -> None:
-    _import()
     episode = EpisodeSourceMetadata.objects.get(episode_number=200).episode
     episode.save_revision().publish()
     episode.refresh_from_db()

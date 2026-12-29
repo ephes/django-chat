@@ -11,10 +11,9 @@ from django_chat.imports.models import EpisodeAudioImportMetadata, EpisodeSource
 
 
 @pytest.fixture
-def audio_state(settings, tmp_path):
+def audio_state(sample_catalog, settings, tmp_path):
     settings.MEDIA_ROOT = tmp_path
-    result = sample.import_django_chat_sample()
-    metadata = result.episode_metadata[0]
+    metadata = sample_catalog.episode_metadata[0]
     copied = sample.copy_django_chat_sample_audio((metadata,), audio_downloader=download)[0]
     return metadata, copied, tmp_path
 

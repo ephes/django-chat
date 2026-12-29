@@ -13,7 +13,6 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from wagtail.models import Page, PageViewRestriction
 
-from django_chat.imports.import_sample import import_django_chat_sample
 from django_chat.imports.models import (
     EpisodeSourceMetadata,
     PodcastSourceLink,
@@ -41,8 +40,8 @@ def _source_table_queries(client: Client, path: str) -> tuple[Counter[str], int]
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_episode_index_loads_source_metadata_without_per_row_queries(client: Client) -> None:
-    import_django_chat_sample()
     assert Episode.objects.live().count() > 2
 
     counts, total = _source_table_queries(client, reverse("django_chat_episode_index"))
@@ -58,8 +57,8 @@ def test_episode_index_loads_source_metadata_without_per_row_queries(client: Cli
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_episode_detail_serves_menu_and_social_links_from_one_prefetch(client: Client) -> None:
-    import_django_chat_sample()
     episode = Episode.objects.live().order_by("-visible_date").first()
     assert episode is not None
 
@@ -70,9 +69,9 @@ def test_episode_detail_serves_menu_and_social_links_from_one_prefetch(client: C
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 @pytest.mark.parametrize("imported", [True, False])
 def test_pages_show_the_duration_of_the_audio_file(client: Client, imported: bool) -> None:
-    import_django_chat_sample()
     episode = Episode.objects.get(slug="django-tasks-jake-howard")
     # A file replaced in Wagtail, and an episode created there without an import.
     owner = get_user_model().objects.get(username="django-chat-importer")
@@ -90,8 +89,8 @@ def test_pages_show_the_duration_of_the_audio_file(client: Client, imported: boo
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_visible_links_use_prefetch_and_keep_filter_and_order() -> None:
-    import_django_chat_sample()
     metadata = PodcastSourceMetadata.objects.get()
     PodcastSourceLink.objects.create(
         podcast_metadata=metadata,
@@ -131,11 +130,11 @@ def test_visible_links_use_prefetch_and_keep_filter_and_order() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 @pytest.mark.parametrize("restricted", [True, False])
 def test_pages_use_the_podcast_under_the_site_root_not_any_page_with_its_slug(
     client: Client, restricted: bool
 ) -> None:
-    import_django_chat_sample()
     public = Podcast.objects.get(slug=settings.DJANGO_CHAT_PODCAST_SLUG)
     episode = Episode.objects.live().child_of(public).order_by("-visible_date").first()
     assert episode is not None
@@ -175,8 +174,8 @@ def test_pages_use_the_podcast_under_the_site_root_not_any_page_with_its_slug(
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_episode_index_is_404_without_a_podcast_under_the_site_root(client: Client) -> None:
-    import_django_chat_sample()
     public = Podcast.objects.get(slug=settings.DJANGO_CHAT_PODCAST_SLUG)
     PageViewRestriction._default_manager.create(
         page=public, restriction_type=PageViewRestriction.LOGIN

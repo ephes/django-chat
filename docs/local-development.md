@@ -88,6 +88,13 @@ Run tests:
 just test
 ```
 
+Tests that only need the imported sample catalog use the fixture
+`sample_catalog`, or `sample_catalog_with_audio` for copied audio files
+(`django_chat/conftest.py`). The import then runs once per test module, and
+every test works in its own savepoint. All database tests of such a module must
+use the same fixture; tests that need an empty catalog or real commits go into
+another module.
+
 Run linting:
 
 ```sh

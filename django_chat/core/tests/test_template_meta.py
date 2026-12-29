@@ -27,9 +27,8 @@ def test_templates_have_no_multi_line_short_comments() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_episode_index_emits_favicon_links(client: Client) -> None:
-    import_django_chat_sample()
-
     response = client.get(episode_index_path())
 
     body = response.content.decode()
@@ -42,9 +41,8 @@ def test_episode_index_emits_favicon_links(client: Client) -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_episode_index_emits_og_tags(client: Client) -> None:
-    import_django_chat_sample()
-
     response = client.get(episode_index_path())
 
     body = response.content.decode()
@@ -56,9 +54,8 @@ def test_episode_index_emits_og_tags(client: Client) -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_episode_detail_emits_article_og_type(client: Client) -> None:
-    import_django_chat_sample()
-
     response = client.get(episode_detail_path("django-tasks-jake-howard"))
 
     body = response.content.decode()
@@ -66,8 +63,8 @@ def test_episode_detail_emits_article_og_type(client: Client) -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_share_dialog_url_uses_request_host_not_canonical_site(client: Client) -> None:
-    import_django_chat_sample()
     detail = episode_detail_path("django-tasks-jake-howard")
 
     # The share dialog builds its URL from the request host (the test client's
@@ -85,9 +82,8 @@ def test_share_dialog_url_uses_request_host_not_canonical_site(client: Client) -
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_episode_index_loads_self_hosted_fonts_css(client: Client) -> None:
-    import_django_chat_sample()
-
     response = client.get(episode_index_path())
 
     body = response.content.decode()
@@ -98,9 +94,8 @@ def test_episode_index_loads_self_hosted_fonts_css(client: Client) -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_episode_index_omits_bootstrap_package_assets(client: Client) -> None:
-    import_django_chat_sample()
-
     response = client.get(episode_index_path())
 
     body = response.content.decode()
@@ -110,9 +105,8 @@ def test_episode_index_omits_bootstrap_package_assets(client: Client) -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_episode_index_loads_view_transition_script_and_hooks(client: Client) -> None:
-    import_django_chat_sample()
-
     response = client.get(episode_index_path())
 
     body = response.content.decode()
@@ -153,9 +147,8 @@ def test_episode_index_loads_view_transition_script_and_hooks(client: Client) ->
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_episode_detail_exposes_view_transition_episode_hooks(client: Client) -> None:
-    import_django_chat_sample()
-
     response = client.get(episode_detail_path("django-tasks-jake-howard"))
 
     body = response.content.decode()
@@ -253,6 +246,7 @@ def test_topbar_current_nav_link_contrasts_on_dark_surfaces() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_episode_detail_uses_svg_logo_when_cover_image_is_imported(
     client: Client,
     tmp_path: Path,

@@ -6,13 +6,10 @@ import pytest
 from django.test import Client
 from django.urls import reverse
 
-from django_chat.imports.import_sample import import_django_chat_sample
-
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_pagination_markup_hidden_for_eight_episode_fixture(client: Client) -> None:
-    import_django_chat_sample()
-
     response = client.get(episode_index_path())
 
     body = response.content.decode()
@@ -21,9 +18,8 @@ def test_pagination_markup_hidden_for_eight_episode_fixture(client: Client) -> N
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_pagination_markup_visible_when_page_size_is_small(client: Client) -> None:
-    import_django_chat_sample()
-
     with patch("django_chat.core.views.EPISODES_PER_PAGE", 3):
         response = client.get(f"{episode_index_path()}?search=django")
 
@@ -41,9 +37,8 @@ def test_pagination_markup_visible_when_page_size_is_small(client: Client) -> No
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_pagination_markup_exposes_direction_hooks_on_middle_page(client: Client) -> None:
-    import_django_chat_sample()
-
     with patch("django_chat.core.views.EPISODES_PER_PAGE", 3):
         response = client.get(f"{episode_index_path()}?page=2")
 
@@ -53,9 +48,8 @@ def test_pagination_markup_exposes_direction_hooks_on_middle_page(client: Client
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_pagination_parameters_context_value_strips_page_only(client: Client) -> None:
-    import_django_chat_sample()
-
     with patch("django_chat.core.views.EPISODES_PER_PAGE", 3):
         response = client.get(f"{episode_index_path()}?search=django&page=2")
 
@@ -65,9 +59,8 @@ def test_pagination_parameters_context_value_strips_page_only(client: Client) ->
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_pagination_parameters_context_value_strips_empty_filters(client: Client) -> None:
-    import_django_chat_sample()
-
     with patch("django_chat.core.views.EPISODES_PER_PAGE", 3):
         response = client.get(
             f"{episode_index_path()}?search=&date_after=&date_before=&date_facets=&o=&page=2"

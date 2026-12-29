@@ -30,8 +30,8 @@ add_headings_migration = import_module(
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_migration_0018_unhides_implicit_link_list_headings() -> None:
-    import_django_chat_sample()
     metadata = EpisodeSourceMetadata.objects.get(episode_number=200)
     _isolate_metadata(metadata)
     episode = metadata.episode
@@ -105,8 +105,8 @@ def test_migration_0018_unhides_implicit_link_list_headings() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_migration_0017_offloads_raw_headings_and_preserves_overrides() -> None:
-    import_django_chat_sample()
     metadata = EpisodeSourceMetadata.objects.get(episode_number=200)
     _isolate_metadata(metadata)
     episode = metadata.episode
@@ -166,8 +166,8 @@ def test_migration_0017_offloads_raw_headings_and_preserves_overrides() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_migration_0019_adds_links_heading_to_headingless_mixed_list() -> None:
-    import_django_chat_sample()
     metadata = EpisodeSourceMetadata.objects.get(episode_number=200)
     _isolate_metadata(metadata)
     episode = metadata.episode
@@ -209,8 +209,8 @@ def test_migration_0019_adds_links_heading_to_headingless_mixed_list() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_migration_0019_leaves_offloaded_headed_section_alone() -> None:
-    import_django_chat_sample()
     metadata = EpisodeSourceMetadata.objects.get(episode_number=200)
     _isolate_metadata(metadata)
     episode = metadata.episode
@@ -246,8 +246,8 @@ def test_migration_0019_leaves_offloaded_headed_section_alone() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_show_note_repair_adds_links_heading_idempotently_via_source_path() -> None:
-    import_django_chat_sample()
     metadata = EpisodeSourceMetadata.objects.get(episode_number=200)
     _isolate_metadata(metadata)
     episode = metadata.episode
@@ -291,8 +291,8 @@ def test_show_note_repair_adds_links_heading_idempotently_via_source_path() -> N
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_show_note_repair_updates_body_and_search_description() -> None:
-    import_django_chat_sample()
     metadata = EpisodeSourceMetadata.objects.get(episode_number=2)
     _isolate_metadata(metadata)
     episode = metadata.episode
@@ -356,8 +356,8 @@ def test_show_note_repair_updates_body_and_search_description() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_show_note_repair_restores_complex_source_detail_html() -> None:
-    import_django_chat_sample()
     metadata = EpisodeSourceMetadata.objects.get(episode_number=2)
     _isolate_metadata(metadata)
     episode = metadata.episode
@@ -423,8 +423,8 @@ def test_show_note_repair_restores_complex_source_detail_html() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_show_note_repair_shows_generated_links_heading_for_headingless_source() -> None:
-    import_django_chat_sample()
     metadata = EpisodeSourceMetadata.objects.get(episode_number=2)
     _isolate_metadata(metadata)
     episode = metadata.episode
@@ -474,8 +474,8 @@ def test_show_note_repair_shows_generated_links_heading_for_headingless_source()
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_show_note_repair_restores_support_paragraph_copy() -> None:
-    import_django_chat_sample()
     metadata = EpisodeSourceMetadata.objects.get(episode_number=2)
     _isolate_metadata(metadata)
     episode = metadata.episode
@@ -545,8 +545,8 @@ def test_show_note_repair_restores_support_paragraph_copy() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_show_note_repair_restores_support_boilerplate_copy() -> None:
-    import_django_chat_sample()
     metadata = EpisodeSourceMetadata.objects.get(episode_number=2)
     _isolate_metadata(metadata)
     episode = metadata.episode
@@ -617,8 +617,8 @@ def test_show_note_repair_restores_support_boilerplate_copy() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_show_note_repair_reports_skipped_leading_list_and_raw_markdown() -> None:
-    import_django_chat_sample()
     skipped_metadata = EpisodeSourceMetadata.objects.get(episode_number=2)
     markdown_metadata = EpisodeSourceMetadata.objects.get(episode_number=1)
     _isolate_metadata(skipped_metadata, markdown_metadata)
@@ -683,8 +683,8 @@ def test_show_note_repair_reports_skipped_leading_list_and_raw_markdown() -> Non
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_episode_summary_from_database_uses_metadata_fallbacks() -> None:
-    import_django_chat_sample()
     metadata = EpisodeSourceMetadata.objects.get(episode_number=2)
     episode = metadata.episode
     episode.body = [("detail", [("paragraph", "Detail only.")])]
@@ -698,8 +698,8 @@ def test_episode_summary_from_database_uses_metadata_fallbacks() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_repair_show_notes_management_command_defaults_to_dry_run() -> None:
-    import_django_chat_sample()
     metadata = EpisodeSourceMetadata.objects.get(episode_number=2)
     _isolate_metadata(metadata)
     episode = metadata.episode
@@ -735,9 +735,8 @@ def test_repair_show_notes_management_command_defaults_to_dry_run() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_repair_reports_no_change_right_after_an_import() -> None:
-    import_django_chat_sample()
-
     result = repair_imported_episode_show_notes(
         Episode=Episode, EpisodeSourceMetadata=EpisodeSourceMetadata, write=False
     )
@@ -749,6 +748,7 @@ def test_repair_reports_no_change_right_after_an_import() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 @pytest.mark.parametrize("draft", [False, True])
 def test_repair_only_reports_episodes_saved_in_wagtail(
     draft: bool, tmp_path: Path, settings: Any

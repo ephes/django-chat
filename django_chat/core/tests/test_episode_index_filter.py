@@ -6,13 +6,10 @@ import pytest
 from django.test import Client
 from django.urls import reverse
 
-from django_chat.imports.import_sample import import_django_chat_sample
-
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_episode_index_filters_by_search_query(client: Client) -> None:
-    import_django_chat_sample()
-
     response = client.get(f"{episode_index_path()}?search=tasks")
 
     assert response.status_code == 200
@@ -22,9 +19,8 @@ def test_episode_index_filters_by_search_query(client: Client) -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_episode_index_unfiltered_lists_all_sample_episodes(client: Client) -> None:
-    import_django_chat_sample()
-
     response = client.get(episode_index_path())
 
     assert response.status_code == 200
@@ -34,9 +30,8 @@ def test_episode_index_unfiltered_lists_all_sample_episodes(client: Client) -> N
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_episode_index_exposes_filterset_form_fields(client: Client) -> None:
-    import_django_chat_sample()
-
     response = client.get(episode_index_path())
 
     body = response.content.decode()
@@ -75,9 +70,8 @@ def test_episode_index_exposes_filterset_form_fields(client: Client) -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_episode_index_omits_clear_search_link_without_search_query(client: Client) -> None:
-    import_django_chat_sample()
-
     response = client.get(episode_index_path())
 
     body = response.content.decode()
@@ -86,9 +80,8 @@ def test_episode_index_omits_clear_search_link_without_search_query(client: Clie
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_episode_index_ignores_empty_search_filter_state(client: Client) -> None:
-    import_django_chat_sample()
-
     response = client.get(f"{episode_index_path()}?search=")
 
     body = response.content.decode()
@@ -99,9 +92,8 @@ def test_episode_index_ignores_empty_search_filter_state(client: Client) -> None
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_episode_index_ignores_empty_filter_form_values(client: Client) -> None:
-    import_django_chat_sample()
-
     response = client.get(
         f"{episode_index_path()}?search=&date_after=&date_before=&date_facets=&o="
     )
@@ -114,9 +106,8 @@ def test_episode_index_ignores_empty_filter_form_values(client: Client) -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_episode_index_clear_search_link_removes_only_search_query(client: Client) -> None:
-    import_django_chat_sample()
-
     response = client.get(
         f"{episode_index_path()}?search=tasks&date_after=2026-01-01&o=visible_date&page=2"
     )
@@ -135,11 +126,10 @@ def test_episode_index_clear_search_link_removes_only_search_query(client: Clien
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_episode_index_clear_search_link_drops_to_index_without_other_filters(
     client: Client,
 ) -> None:
-    import_django_chat_sample()
-
     response = client.get(f"{episode_index_path()}?search=tasks")
 
     body = response.content.decode()
@@ -149,11 +139,10 @@ def test_episode_index_clear_search_link_drops_to_index_without_other_filters(
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_episode_index_clear_search_link_drops_empty_sibling_filters(
     client: Client,
 ) -> None:
-    import_django_chat_sample()
-
     response = client.get(
         f"{episode_index_path()}?search=tasks&date_after=&date_before=&date_facets=&o="
     )
@@ -165,11 +154,10 @@ def test_episode_index_clear_search_link_drops_empty_sibling_filters(
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_episode_index_no_results_state_renders_when_search_misses(
     client: Client,
 ) -> None:
-    import_django_chat_sample()
-
     response = client.get(f"{episode_index_path()}?search=zzzzzznotaword")
 
     assert response.status_code == 200
@@ -178,9 +166,8 @@ def test_episode_index_no_results_state_renders_when_search_misses(
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_episode_index_date_range_has_one_blank_choice(client: Client) -> None:
-    import_django_chat_sample()
-
     body = client.get(episode_index_path()).content.decode()
 
     date_range = body.split('<select name="date_facets"', 1)[1].split("</select>", 1)[0]
@@ -190,6 +177,7 @@ def test_episode_index_date_range_has_one_blank_choice(client: Client) -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 @pytest.mark.parametrize(
     ("query", "expanded"),
     [
@@ -204,8 +192,6 @@ def test_episode_index_date_range_has_one_blank_choice(client: Client) -> None:
 def test_episode_index_keeps_active_extra_filters_unfolded(
     client: Client, query: str, expanded: bool
 ) -> None:
-    import_django_chat_sample()
-
     body = client.get(f"{episode_index_path()}{query}").content.decode()
 
     toggle = tag_attrs(body, "input", {"id": "dc-filter-extras-toggle"})
@@ -214,9 +200,8 @@ def test_episode_index_keeps_active_extra_filters_unfolded(
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_episode_index_marks_selected_ordering_in_form(client: Client) -> None:
-    import_django_chat_sample()
-
     response = client.get(f"{episode_index_path()}?o=visible_date")
 
     body = response.content.decode()
@@ -225,9 +210,8 @@ def test_episode_index_marks_selected_ordering_in_form(client: Client) -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_episode_index_marks_descending_ordering_in_form(client: Client) -> None:
-    import_django_chat_sample()
-
     response = client.get(f"{episode_index_path()}?o=-visible_date")
 
     body = response.content.decode()
@@ -237,9 +221,8 @@ def test_episode_index_marks_descending_ordering_in_form(client: Client) -> None
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_episode_index_ascending_order_renders_oldest_first(client: Client) -> None:
-    import_django_chat_sample()
-
     response = client.get(f"{episode_index_path()}?o=visible_date")
 
     body = response.content.decode()
@@ -255,9 +238,8 @@ def test_episode_index_ascending_order_renders_oldest_first(client: Client) -> N
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_episode_index_default_order_renders_newest_first(client: Client) -> None:
-    import_django_chat_sample()
-
     response = client.get(episode_index_path())
 
     body = response.content.decode()
@@ -271,9 +253,8 @@ def test_episode_index_default_order_renders_newest_first(client: Client) -> Non
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_episode_index_filters_by_date_range_after(client: Client) -> None:
-    import_django_chat_sample()
-
     response = client.get(f"{episode_index_path()}?date_after=2026-01-01")
 
     body = response.content.decode()
@@ -286,9 +267,8 @@ def test_episode_index_filters_by_date_range_after(client: Client) -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("sample_catalog")
 def test_episode_index_filters_by_date_range_before(client: Client) -> None:
-    import_django_chat_sample()
-
     response = client.get(f"{episode_index_path()}?date_before=2019-12-31")
 
     body = response.content.decode()
