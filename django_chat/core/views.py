@@ -59,13 +59,14 @@ def podcast_episode_index(request: HttpRequest) -> HttpResponse:
     if podcast is None:
         raise Http404
 
-    # The list template reads each row's episode number and duration from the
-    # imported source metadata; join it in instead of one query per row.
+    # The list template reads each row's duration from its audio, and the episode
+    # number and duration from the imported source metadata where the page has
+    # none; join both in instead of one query per row.
     base_qs = (
         Episode.objects.live()
         .public()
         .child_of(podcast)
-        .select_related("django_chat_source_metadata")
+        .select_related("django_chat_source_metadata", "podcast_audio")
         .order_by("-visible_date")
     )
     filterset = PostFilterset(data=request.GET, queryset=base_qs)

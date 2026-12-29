@@ -147,7 +147,7 @@
               <div>
                 <p class="eyebrow" data-vt-episode-eyebrow>
                   <time datetime="{{ post.visible_date|date:'c' }}">{{ post.visible_date|date:'M j, Y' }}</time>
-                  {% with duration=post.django_chat_source_metadata.duration_seconds %}
+                  {% with duration=post.podcast_audio.duration|default:post.django_chat_source_metadata.duration_seconds %}
                     {% with duration_label=duration|duration_minutes %}{% if duration_label %} · {{ duration_label }}{% endif %}{% endwith %}
                   {% endwith %}
                 </p>

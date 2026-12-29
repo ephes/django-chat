@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -27,6 +28,8 @@ def _seg(text: str, speaker: str = "", start: str = "00:00:00.000") -> dict:
         (29, "0 MIN"),
         (None, ""),
         (0, ""),
+        (timedelta(minutes=78, seconds=5), "78 MIN"),
+        (timedelta(0), ""),
     ],
 )
 def test_duration_minutes_formats_or_returns_empty(seconds, expected):

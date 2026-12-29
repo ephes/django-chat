@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from collections import Counter
+from datetime import timedelta
 
 import pytest
-from cast.models import Episode, Podcast
+from cast.models import Audio, Episode, Podcast
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.db import connection
 from django.test import Client
 from django.test.utils import CaptureQueriesContext
@@ -12,7 +14,11 @@ from django.urls import reverse
 from wagtail.models import Page, PageViewRestriction
 
 from django_chat.imports.import_sample import import_django_chat_sample
-from django_chat.imports.models import PodcastSourceLink, PodcastSourceMetadata
+from django_chat.imports.models import (
+    EpisodeSourceMetadata,
+    PodcastSourceLink,
+    PodcastSourceMetadata,
+)
 
 SOURCE_TABLES = (
     "imports_episodesourcemetadata",
@@ -61,6 +67,26 @@ def test_episode_detail_serves_menu_and_social_links_from_one_prefetch(client: C
 
     assert counts["imports_podcastsourcemetadata"] == 1
     assert counts["imports_podcastsourcelink"] == 1
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("imported", [True, False])
+def test_pages_show_the_duration_of_the_audio_file(client: Client, imported: bool) -> None:
+    import_django_chat_sample()
+    episode = Episode.objects.get(slug="django-tasks-jake-howard")
+    # A file replaced in Wagtail, and an episode created there without an import.
+    owner = get_user_model().objects.get(username="django-chat-importer")
+    audio = Audio(user=owner, title="Cut", duration=timedelta(minutes=91))
+    audio.save(duration=False, cache_file_sizes=False)
+    Episode.objects.filter(pk=episode.pk).update(podcast_audio=audio)
+    if not imported:
+        EpisodeSourceMetadata.objects.filter(episode=episode).delete()
+
+    index = client.get(reverse("django_chat_episode_index")).content.decode()
+    detail = client.get(episode.url).content.decode()
+
+    assert index.count("· 91 MIN") == 1
+    assert detail.count("· 91 MIN") == 1
 
 
 @pytest.mark.django_db

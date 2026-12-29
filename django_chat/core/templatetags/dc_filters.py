@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from types import SimpleNamespace
 
@@ -33,10 +34,11 @@ _AUDIBLE_URL = (
 
 
 @register.filter
-def duration_minutes(seconds: int | None) -> str:
-    """Render a duration in seconds as a `'N MIN'` label, or empty string."""
-    if not seconds:
+def duration_minutes(duration: int | timedelta | None) -> str:
+    """Render a duration (seconds or timedelta) as a `'N MIN'` label, or empty string."""
+    if not duration:
         return ""
+    seconds = duration.total_seconds() if isinstance(duration, timedelta) else duration
     minutes = round(int(seconds) / 60)
     return f"{minutes} MIN"
 

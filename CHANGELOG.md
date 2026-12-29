@@ -8,6 +8,8 @@
   `import_django_chat_catalog --copy-cover-image` once after the deploy.
 - `compare_django_chat_live_feed` fails when the candidate feed has no show
   artwork.
+- Episode pages and the episode list show the duration of the audio file. An
+  episode created in Wagtail had none.
 - The new-episode guide also finds episodes that were imported but have no
   contributors or transcript yet, and warns that the first show-note link is
   not always the guest's (`docs/new-episode.md`).
