@@ -120,6 +120,9 @@ not from S3/CDN. Production still needs explicit details for:
 - whether a different CDN, redirect service, or analytics layer should sit in
   front of media
 - cache invalidation and rollback behavior for feed artwork and MP3 files
+- a replacement for the Open Graph and Twitter image address
+  (`PodcastSourceMetadata.image_url`), which is on Simplecast's CDN and may stop
+  working once Simplecast is retired
 
 ## URL And Domain Cutover
 

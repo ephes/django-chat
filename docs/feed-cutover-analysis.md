@@ -560,6 +560,7 @@ Hard failures:
 - enclosure type is missing or unexpected
 - generated enclosure length differs from actual copied object size
 - latest source episode is missing from candidate feed
+- candidate feed has no show artwork (`itunes:image`) although the source has
 
 Warnings or explicit approvals:
 
@@ -594,8 +595,14 @@ URLs, and 16 source-reported-vs-copied byte-length differences). The 2026-05-13
 `EuroPython 2026`) is closed; staging has since been re-imported. The enclosure
 copied-byte-size gate is validated too: a CDN HEAD sweep (feed `length` vs the
 real object) and a read-only on-staging DB check (feed `length` vs recorded
-`copied_byte_size`) both passed 205/205. Staging is a verified feed-parity match;
-no staging changes are needed.
+`copied_byte_size`) both passed 205/205.
+
+That run did not look at the show artwork. On 2026-12-29 the staging feed matched
+all 213 episodes but had no `itunes:image`: the import had set only
+`Podcast.cover_image`, while the feed publishes `Podcast.itunes_artwork`. The
+import now fills both and the command fails without artwork. Staging needs one run
+of `import_django_chat_catalog --copy-cover-image` after the next deploy, and
+then this check again.
 
 ### Phase 3: Build URL Compatibility Redirects
 

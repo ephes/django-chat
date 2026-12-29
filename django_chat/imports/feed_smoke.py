@@ -61,6 +61,7 @@ class GeneratedPodcastFeed:
     link: str | None
     self_url: str | None
     items: tuple[GeneratedFeedItem, ...]
+    artwork_url: str | None = None
 
 
 @dataclass(frozen=True)
@@ -165,6 +166,7 @@ def parse_generated_podcast_feed(xml_content: bytes | str) -> GeneratedPodcastFe
         link=_child_text(channel, "link"),
         self_url=_atom_self_url(channel),
         items=items,
+        artwork_url=_artwork_url(channel),
     )
 
 
@@ -183,7 +185,8 @@ def compare_source_to_generated_feed(
     absent from the source feed fails, any source GUID missing from the
     candidate fails (with a pointed failure when the latest source episode is
     the one missing), and title comparison normalizes whitespace so
-    whitespace-only differences pass while real differences still fail. The flag
+    whitespace-only differences pass while real differences still fail. A
+    candidate without show artwork fails too when the source has one. The flag
     defaults off so existing callers keep exact-title semantics unchanged.
     """
 
@@ -233,6 +236,15 @@ def compare_source_to_generated_feed(
     }
 
     if strict_live_parity:
+        if source.image_url and not generated.artwork_url:
+            messages.append(
+                FeedSmokeMessage(
+                    "failure",
+                    "Candidate feed has no show artwork (itunes:image), which podcast directories "
+                    "require. Run `import_django_chat_catalog --copy-cover-image` on the candidate "
+                    "site.",
+                )
+            )
         _compare_guid_sets(
             messages,
             source_items=source_items,
@@ -645,6 +657,11 @@ def _atom_self_url(channel: ElementTree.Element) -> str | None:
         if atom_link.attrib.get("rel") == "self":
             return atom_link.attrib.get("href")
     return None
+
+
+def _artwork_url(channel: ElementTree.Element) -> str | None:
+    image = channel.find("itunes:image", GENERATED_FEED_NAMESPACES)
+    return (image.attrib.get("href") or None) if image is not None else None
 
 
 def _child_text(element: ElementTree.Element, path: str) -> str | None:

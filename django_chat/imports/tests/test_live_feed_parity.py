@@ -474,6 +474,18 @@ def test_strict_parity_accepts_equivalent_duration_formatting() -> None:
     assert "duration" not in _failure_text(result)
 
 
+def test_strict_parity_fails_without_show_artwork() -> None:
+    image = '<itunes:image href="https://cdn.example/show.jpg"/>'
+    source = _source_feed([image, _source_item(guid=GUID_LATEST, title="Latest")])
+    item = _generated_item(guid=GUID_LATEST, title="Latest")
+
+    without_artwork = _compare(source, _generated_feed([item]), {})
+    with_artwork = _compare(source, _generated_feed([image, item]), {})
+
+    assert "Candidate feed has no show artwork" in _failure_text(without_artwork)
+    assert with_artwork.passed is True
+
+
 def test_default_mode_does_not_apply_strict_guid_set_checks() -> None:
     # Backward compatibility: existing callers (strict_live_parity defaults False)
     # must not gain the parity-only extra/missing-GUID failures.

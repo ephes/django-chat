@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
-from cast.models import Episode, Podcast
+from cast.models import Episode, ItunesArtWork, Podcast
 from django.db import transaction
 from django.test import override_settings
 from PIL import Image
@@ -42,6 +42,22 @@ def test_cover_object_unwinds_later_catalog_failure(tmp_path: Path, monkeypatch:
     assert list(path for path in tmp_path.rglob("*") if path.is_file()) == [sentinel]
     assert not WagtailImage.objects.exists()
     assert not Podcast.objects.exists()
+
+
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
+def test_feed_artwork_objects_unwind_when_their_row_cannot_be_saved(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    def fail(*args: Any, **kwargs: Any) -> None:
+        raise RuntimeError("artwork row failed")
+
+    monkeypatch.setattr(ItunesArtWork, "save_base", fail)
+    with (
+        override_settings(MEDIA_ROOT=tmp_path),
+        pytest.raises(RuntimeError, match="artwork row failed"),
+    ):
+        import_django_chat_sample(cover_image_downloader=lambda _: artwork())
+    assert not any(path.is_file() for path in tmp_path.rglob("*"))
 
 
 @pytest.mark.django_db(transaction=True, serialized_rollback=True)

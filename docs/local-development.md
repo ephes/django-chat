@@ -370,8 +370,8 @@ enclosure/audio URLs are stored in metadata, and Simplecast transcript HTML is
 preserved in metadata only. It is not used for the public transcript UI.
 
 Copy audio for the same eight fixture-backed sample episodes, and download
-the show artwork as the Podcast page's `cover_image` so django-cast metadata,
-feed, and player API paths have a local image:
+the show artwork as the Podcast page's `cover_image` (django-cast metadata and
+player API) and `itunes_artwork` (podcast feed):
 
 ```sh
 just manage import_django_chat_sample --copy-audio --copy-cover-image
@@ -385,13 +385,15 @@ storage, creates or updates a `cast.Audio` row, and attaches that row to
 `cast.Episode.podcast_audio`.
 
 `--copy-cover-image` downloads the show artwork URL recorded in
-`PodcastSourceMetadata.image_url`, creates a `wagtail.images.Image`, and
-attaches it to `Podcast.cover_image`. That imported raster image remains
-available to django-cast metadata, feed, and player API paths; episode detail
-pages render the static SVG logo directly instead of sending the Wagtail image
+`PodcastSourceMetadata.image_url` and stores it twice: as a
+`wagtail.images.Image` in `Podcast.cover_image` for django-cast metadata and
+player API paths, and as `Podcast.itunes_artwork`, the only image the podcast
+feed publishes (`itunes:image`). Podcast directories refuse a feed without it.
+Episode detail pages render the static SVG logo directly instead of sending the Wagtail image
 through the rendition pipeline. The custom player's inline Transcript panel is
 available when an audio row has an attached django-cast `Transcript`. The flag
-is idempotent: subsequent runs do nothing when `cover_image` is already set.
+is idempotent: it only fills whichever of the two is missing, and does nothing
+when both are set.
 Project-level Open Graph and Twitter image tags use
 `PodcastSourceMetadata.image_url` when available, falling back to the local
 `og-image.png`; that social metadata path is separate from
@@ -552,7 +554,7 @@ Safe rerun behavior:
 - The podcast page follows the same rule: once it was saved in Wagtail, imports
   leave its title, slug, description, subtitle, author, email address, keywords,
   categories and `explicit` alone. The automatic episode numbering above still
-  runs, and `--copy-cover-image` still adds a missing cover.
+  runs, and `--copy-cover-image` still adds a missing cover or feed artwork.
 - A Simplecast outage never overwrites what is stored. If the episode list
   cannot be fetched completely, the command stops with an error before it
   imports anything. If a known episode comes back without its Simplecast data
@@ -588,9 +590,10 @@ Safe rerun behavior:
   Simplecast detail requests run six at a time (results keep the list order;
   a new episode with a failed detail is left out), so fetching the full catalog
   takes about 30 seconds instead of about two and a half minutes.
-- `--copy-cover-image` skips the download once `Podcast.cover_image` is set. A
-  new cover also goes into the page's latest Wagtail revision, for example an
-  open draft, unless that revision has its own cover.
+- `--copy-cover-image` skips the download once `Podcast.cover_image` and
+  `Podcast.itunes_artwork` are both set; one that is already set stays as it is.
+  New images also go into the page's latest Wagtail revision, for example an
+  open draft, unless that revision has its own.
 
 Operator controls:
 
@@ -692,7 +695,7 @@ Generated enclosure URLs are also warning-only when they differ from the
 Simplecast fixture, because local filesystem media or a Django Chat S3 bucket
 will naturally produce different URLs from Simplecast/Podtrac. The strict live
 feed parity check below now covers the exhaustive comparison against the live
-feed; production migration hardening still needs artwork and namespace
+feed; production migration hardening still needs artwork size and namespace
 validation, a full-catalog re-import, feed redirect or new-feed-url decisions,
 and podcast-client testing before any cutover.
 
@@ -714,8 +717,9 @@ just compare-live-feed --candidate-url https://djangochat.com/episodes/feed/podc
 command prints a PASS/FAIL report and exits non-zero on any subscriber-affecting
 regression, so it can gate the cutover. On top of the smoke-check rules above it
 adds the strict cutover gates: any source GUID missing from the candidate, any
-extra/unknown candidate GUID, a missing latest source episode, and titles that
-differ after whitespace normalization all fail. Moved enclosure URLs,
+extra/unknown candidate GUID, a missing latest source episode, titles that
+differ after whitespace normalization, and a candidate without show artwork
+(`itunes:image`) all fail. Moved enclosure URLs,
 source-reported-vs-copied byte lengths, and duration formatting that parses to
 the same seconds stay warnings. As with the smoke check, enclosure-length truth
 is the copied object size in `EpisodeAudioImportMetadata.copied_byte_size`.

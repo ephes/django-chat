@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The podcast feed gets its show artwork (`itunes:image`), which podcast
+  directories require. `--copy-cover-image` had set only the page's cover, not
+  the artwork the feed publishes; it now fills whichever is missing. Run
+  `import_django_chat_catalog --copy-cover-image` once after the deploy.
+- `compare_django_chat_live_feed` fails when the candidate feed has no show
+  artwork.
 - The new-episode guide also finds episodes that were imported but have no
   contributors or transcript yet, and warns that the first show-note link is
   not always the guest's (`docs/new-episode.md`).

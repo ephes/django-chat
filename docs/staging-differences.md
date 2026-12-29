@@ -59,7 +59,10 @@ providing an end-to-end playback proof. The show artwork has been attached
 as the podcast page's `cover_image` (a `wagtail.images.Image`). The player
 does not display a large cover slot, and episode detail
 heroes render the static Django Chat SVG logo. The imported raster artwork
-still feeds django-cast metadata, feed, and player API image data.
+still feeds django-cast metadata and player API image data. The podcast feed
+publishes a second copy, `itunes_artwork`, which the same flag sets; staging
+does not have it yet (see [`feed-cutover-analysis.md`](feed-cutover-analysis.md),
+Phase 2).
 Project-level social image tags use `PodcastSourceMetadata.image_url` when
 available, not this Wagtail `cover_image`.
 

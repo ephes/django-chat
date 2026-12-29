@@ -17,7 +17,7 @@ from typing import Any, cast
 from urllib.parse import unquote, urlparse
 from uuid import UUID, uuid4
 
-from cast.models import Audio, Episode, Podcast, Season
+from cast.models import Audio, Episode, ItunesArtWork, Podcast, Season
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.files import File
@@ -240,13 +240,18 @@ def import_django_chat_source_data(
         has_cover = PodcastSourceMetadata.objects.filter(
             simplecast_podcast_id=source_data.simplecast_podcast.id,
             podcast__cover_image__isnull=False,
+            podcast__itunes_artwork__isnull=False,
         ).exists()
         if not has_cover:
             # A hand-created podcast can be adopted by slug before it has
             # source metadata. Preserve its editor-owned cover as well.
             has_cover = (
                 Podcast.objects.child_of(_get_podcast_parent_page())
-                .filter(slug=settings.DJANGO_CHAT_PODCAST_SLUG, cover_image__isnull=False)
+                .filter(
+                    slug=settings.DJANGO_CHAT_PODCAST_SLUG,
+                    cover_image__isnull=False,
+                    itunes_artwork__isnull=False,
+                )
                 .exists()
             )
         if not has_cover:
@@ -556,43 +561,67 @@ def _ensure_podcast_cover_image(
     image_bytes: bytes | None,
     owned: list[tuple[Storage, str]],
 ) -> None:
-    """Attach the show artwork as a Wagtail Image on the Podcast page.
+    """Attach the show artwork to the Podcast page where it is still missing.
 
-    Idempotent: skips the download when ``podcast.cover_image`` is already
-    set, or when no image URL is available.
+    ``cover_image`` is the page's Wagtail image; the podcast feed publishes
+    only ``itunes_artwork``. Whichever is already set stays as it is.
     """
     podcast_page = cast(Any, podcast)
-    if podcast_page.cover_image_id is not None:
-        return
-    if not image_url:
-        return
-    if not image_bytes:
+    if not image_url or not image_bytes:
         return
     suffix = Path(_source_url_filename(image_url) or "show-artwork.jpg").suffix
     filename = f"{uuid4().hex}{suffix}"
-    image_title = f"{podcast.title} show artwork"
-    # ImageFile (vs ContentFile) lets Wagtail's pre-save hook populate
-    # width/height from the bytes. ContentFile leaves those fields NULL
-    # and the save fails the NOT NULL constraint on wagtailimages_image.
-    with ImageFile(io.BytesIO(image_bytes), name=filename) as image_file:
-        image = WagtailImage(title=image_title, file=image_file)
-        # Use a fresh namespace, never a source-controlled/shared object key.
-        image_instance = cast(Any, image)
-        field = image_instance._meta.get_field("file")
-        candidate = field.generate_filename(image, filename)
-        if image_instance.file.storage.exists(candidate):
-            raise ValueError("Artwork storage key already exists.")
-        image_instance.file.save(filename, image_file, save=False)
-        owned.append((image_instance.file.storage, image_instance.file.name))
-    image.save()
-    podcast_page.cover_image = image
+    attached: dict[str, int] = {}
+    if podcast_page.cover_image_id is None:
+        # ImageFile (vs ContentFile) lets Wagtail's pre-save hook populate
+        # width/height from the bytes. ContentFile leaves those fields NULL
+        # and the save fails the NOT NULL constraint on wagtailimages_image.
+        with ImageFile(io.BytesIO(image_bytes), name=filename) as image_file:
+            image = WagtailImage(title=f"{podcast.title} show artwork", file=image_file)
+            _save_new_artwork_file(image, "file", filename, image_file, owned)
+        image.save()
+        podcast_page.cover_image = image
+        attached["cover_image"] = image.pk
+    if podcast_page.itunes_artwork_id is None:
+        with ImageFile(io.BytesIO(image_bytes), name=filename) as image_file:
+            artwork = cast(Any, ItunesArtWork())
+            _save_new_artwork_file(artwork, "original", filename, image_file, owned)
+        try:
+            artwork.save()
+        finally:
+            # save() also stores the square JPEG for the feed.
+            if artwork.feed_image:
+                owned.append((artwork.feed_image.storage, artwork.feed_image.name))
+        podcast_page.itunes_artwork = artwork
+        attached["itunes_artwork"] = artwork.pk
+    if not attached:
+        return
     podcast.save()
     # Publishing the latest revision (an open draft, for example) would remove
-    # the cover again. A cover chosen in that revision stays.
+    # the images again. Images chosen in that revision stay.
     revision = podcast_page.latest_revision
-    if revision is not None and not revision.content.get("cover_image"):
-        revision.content["cover_image"] = image.pk
+    if revision is None:
+        return
+    missing = {name: pk for name, pk in attached.items() if not revision.content.get(name)}
+    if missing:
+        revision.content.update(missing)
         revision.save(update_fields=["content"])
+
+
+def _save_new_artwork_file(
+    instance: Any,
+    field_name: str,
+    filename: str,
+    image_file: ImageFile,
+    owned: list[tuple[Storage, str]],
+) -> None:
+    """Store the bytes under a fresh key, never a source-controlled or shared one."""
+    stored = getattr(instance, field_name)
+    candidate = instance._meta.get_field(field_name).generate_filename(instance, filename)
+    if stored.storage.exists(candidate):
+        raise ValueError("Artwork storage key already exists.")
+    stored.save(filename, image_file, save=False)
+    owned.append((stored.storage, stored.name))
 
 
 def _load_simplecast_detail_episodes(fixture_path: Path) -> tuple[SimplecastEpisode, ...]:

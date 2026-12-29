@@ -366,8 +366,8 @@ polished site:
   facade, theme settings, template-proxy endpoint, loader script) was removed
   on 2026-06-11 after the staging cutover.
 - Episode detail heroes render the static Django Chat SVG logo; imported show
-  artwork stays attached to `Podcast.cover_image` for django-cast metadata,
-  feed, and player API image paths.
+  artwork stays attached to `Podcast.cover_image` for django-cast metadata and
+  player API image paths, and to `Podcast.itunes_artwork` for the podcast feed.
 - Episode-detail share and embed dialogs use a CSS `:target` fallback so they
   work without JavaScript: triggers are `<a href="#share-dialog">` /
   `<a href="#embed-dialog">`, share-pill hrefs and the embed iframe snippet

@@ -114,7 +114,8 @@ Before sending or refreshing the staging URL for hosts, confirm:
   `podcast_audio`. Confirm this with
   `measure_django_chat_catalog --host=djangochat.staging.django-cast.com` or a
   direct database check before sending hosts the staging URL.
-- The show artwork has been attached as the podcast `cover_image` via
+- The show artwork has been attached as the podcast `cover_image` and, for the
+  podcast feed, `itunes_artwork` via
   `import_django_chat_sample --copy-cover-image` or
   `import_django_chat_catalog --copy-cover-image` (idempotent). The compact
   player does not show the old large cover slot, and episode detail pages show

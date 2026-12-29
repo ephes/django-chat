@@ -8,11 +8,12 @@ import pytest
 from cast.models import Audio, Episode, Podcast, Season
 from django.apps import apps
 from django.core.management import call_command
-from django.test import override_settings
+from django.test import Client, override_settings
 from wagtail.images import get_image_model
 from wagtail.images.tests.utils import get_test_image_file
 from wagtail.models import Site
 
+from django_chat.imports.feed_smoke import parse_generated_podcast_feed
 from django_chat.imports.import_sample import (
     DownloadedAudio,
     import_django_chat_sample,
@@ -674,6 +675,29 @@ def test_publishing_an_open_podcast_draft_keeps_a_cover(
         published = cast(Any, Podcast.objects.get())
         assert published.description == "Draft description"
         assert published.cover_image == (chosen or imported)
+        assert published.itunes_artwork is not None
+
+
+@pytest.mark.django_db
+def test_podcast_feed_has_artwork_after_the_cover_import(tmp_path: Path, client: Client) -> None:
+    image_downloader = FakeImageDownloader()
+
+    with override_settings(MEDIA_ROOT=tmp_path):
+        podcast = cast(
+            Any, import_django_chat_sample(cover_image_downloader=image_downloader).podcast
+        )
+        cover = podcast.cover_image
+        # Sites imported before the artwork was copied have only the page's cover.
+        Podcast.objects.filter(pk=podcast.pk).update(itunes_artwork=None)
+        import_django_chat_sample(cover_image_downloader=image_downloader)
+        import_django_chat_sample(cover_image_downloader=image_downloader)
+        response = client.get("/episodes/feed/podcast/mp3/rss.xml")
+
+    podcast.refresh_from_db()
+    assert podcast.cover_image == cover
+    assert len(image_downloader.urls) == 2
+    artwork_url = parse_generated_podcast_feed(response.content).artwork_url
+    assert artwork_url == f"http://testserver{podcast.itunes_artwork.feed_image.url}"
 
 
 def _transcript_count() -> int:

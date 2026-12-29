@@ -42,8 +42,8 @@ class Command(BaseCommand):
             "--copy-cover-image",
             action="store_true",
             help=(
-                "Download the show artwork URL and attach it as the Podcast page's "
-                "cover_image. Idempotent — skipped when cover_image is already set."
+                "Download the show artwork URL and attach it as the Podcast page's cover_image "
+                "and as the feed's itunes_artwork. Idempotent — keeps the ones already set."
             ),
         )
 

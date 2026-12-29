@@ -67,7 +67,8 @@ Imports with a cover downloader require an outermost durable database
 transaction entered from autocommit mode. Calling them inside another transaction is refused before storage
 writes, because Django provides no outer-rollback callback. A newly saved cover
 uses a random filename; its returned storage key is tracked until commit and
-deleted if any later metadata/page save or the commit fails. Exceptions from
+deleted if any later metadata/page save or the commit fails. The same holds for
+the feed artwork (`itunes_artwork`) and the JPEG django-cast makes from it. Exceptions from
 callbacks after a confirmed commit retain the referenced cover and annotate
 the exception with the committed outcome. Existing covers
 and shared keys are retained. A storage cleanup failure annotates the original
