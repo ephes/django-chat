@@ -526,20 +526,21 @@ def test_custom_player_transcript_shows_loading_busy_state(
     page = page_with_diarized_custom_player
     page.goto(f"{live_server.url}{episode_detail_path('django-tasks-jake-howard')}")
 
-    # Delay the lazy transcript endpoint so the busy state is observable.
-    def _slow(route: Any) -> None:
-        import time
-
-        time.sleep(0.5)
-        route.continue_()
-
-    page.route("**/player-transcript/**", _slow)
+    # Hold the lazy transcript response until the busy state has been seen.
+    held: list[Any] = []
+    page.route("**/player-transcript/**", lambda route: held.append(route))
     page.locator(".cast-panel__toggle", has_text="Transcript").click()
 
     spinner = page.locator(".cast-transcript__spinner")
     expect(spinner).to_have_count(1)
     assert page.locator(".cast-panel__scroll").first.get_attribute("aria-busy") == "true"
 
+    # Routes only reach the handler while Playwright processes events.
+    for _ in range(100):
+        if held:
+            break
+        page.wait_for_timeout(50)
+    held[0].continue_()
     page.wait_for_selector(".cast-transcript__cue")
     expect(spinner).to_have_count(0)
     assert page.locator(".cast-panel__scroll").first.get_attribute("aria-busy") in (None, "false")
