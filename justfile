@@ -46,8 +46,10 @@ docs-build:
 docs-check:
     uv run --locked python scripts/check_docs.py
 
+# Run a manage.py command. Example: just manage createsuperuser
+[positional-arguments]
 manage *ARGS:
-    uv run python manage.py {{ARGS}}
+    uv run python manage.py "$@"
 
 compare-feed *ARGS:
     uv run python manage.py compare_django_chat_sample_feed {{ARGS}}
@@ -83,18 +85,24 @@ deploy-staging: deploy-static-check
     cd "$ops_control"
     PROJECTS_ROOT="$(dirname "$source_dir")" just deploy-one django-chat staging
 
+# Run the tests. Example: just test -k "feed and artwork"
+[positional-arguments]
 test *ARGS:
-    uv run pytest {{ARGS}}
+    uv run pytest "$@"
 
+# Run the browser tests (needs `uv run playwright install chromium` once).
+[positional-arguments]
 test-browser *ARGS:
-    DJANGO_CHAT_BROWSER_TESTS=1 uv run pytest django_chat/core/tests/test_browser_js.py {{ARGS}}
+    DJANGO_CHAT_BROWSER_TESTS=1 uv run pytest django_chat/core/tests/test_browser_js.py "$@"
 
+# Run the server with the staging media backend (needs the staging secrets).
 dev *ARGS:
     just runserver-staging-media {{ARGS}}
 
 runserver *ARGS:
     just dev {{ARGS}}
 
+# Run the server with media files on this machine; needs no secrets.
 runserver-local-media *ARGS:
     uv run python manage.py runserver {{ARGS}}
 
@@ -105,6 +113,7 @@ manage-staging-media *ARGS:
     secret_file="{{DJANGO_CHAT_STAGING_SECRET_FILE}}"
     if [[ ! -f "$secret_file" ]]; then
         echo "Missing staging secret file: $secret_file" >&2
+        echo "Without access to it, run the site with: just runserver-local-media" >&2
         exit 1
     fi
     command -v sops >/dev/null || {

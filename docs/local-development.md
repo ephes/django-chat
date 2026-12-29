@@ -2,24 +2,25 @@
 
 Django Chat requires Python 3.15.2 or newer within the 3.15 series and uses
 `uv` for dependency management. `.python-version`, CI, and deployment
-configuration pin 3.15.3 (since 2026-12-11; 3.15.2 before). No uv release has
-a download entry for 3.15.3 yet (0.13.14 ends at 3.15.2); until one does,
-install it from uv's catalog at the astral-sh/uv commit that added it:
+configuration pin 3.15.3 (since 2026-12-11; 3.15.2 before). uv 0.14.0 and newer
+download it on their own during `just install`. uv 0.13.14 and older end at
+3.15.2 or earlier; update uv, or install 3.15.3 from uv's catalog at the
+astral-sh/uv commit that added it:
 
 ```sh
 UV_PYTHON_DOWNLOADS_JSON_URL=https://raw.githubusercontent.com/astral-sh/uv/d228b22887770685ad2c1110e4d07105c0e3026a/crates/uv-python-managed/download-metadata.json \
   uv python install 3.15.3
 ```
 
-CI sets the same variable. Ruff and ty target Python 3.15.
+CI pins an older uv and sets the same variable. Ruff and ty target Python 3.15.
 
 ### Framework And Python Compatibility
 
 The lock uses [Django 6.1.4](https://www.djangoproject.com/download/) and
 [Wagtail 8.1.1](https://docs.wagtail.org/en/stable/releases/8.1.1.html)
-(`>=8.1,<8.2`) with django-cast develop `3134014e` (0.2.71). The editor API
-supports creating contributors by slug. A diarization probe without a file
-no longer blocks the following audio upload. The lock also retains the fix
+(`>=8.1,<8.2`) with django-cast from its `develop` branch (`uv.lock` has
+the commit). The editor API supports creating contributors by slug. A
+diarization probe without a file no longer blocks the following audio upload. The lock also retains the fix
 for video uploads that Django spools to disk above
 `FILE_UPLOAD_MAX_MEMORY_SIZE` (2.5 MB by default). The December 15 refresh
 raised both frameworks to their December security releases. The
@@ -47,6 +48,14 @@ support or a staging deployment verification.
 
 ## Setup
 
+You need [git](https://git-scm.com/), [just](https://just.systems/) and
+[uv](https://docs.astral.sh/uv/). Get the code:
+
+```sh
+git clone https://github.com/ephes/django-chat.git
+cd django-chat
+```
+
 Install or update dependencies:
 
 ```sh
@@ -66,19 +75,32 @@ just manage check
 just manage createsuperuser
 ```
 
-Run the development server. The default local preview uses the staging
-S3/CloudFront media backend so imported Wagtail images and episode media render
-locally:
+Import the sample episodes. Without an import there is no podcast page, and
+`/episodes/` answers 404:
+
+```sh
+just manage import_django_chat_sample
+```
+
+Run the development server with media files on your disk, then open
+`http://localhost:8000/episodes/` and, for the Wagtail admin,
+`http://localhost:8000/cms/`:
+
+```sh
+just runserver-local-media
+```
+
+Maintainers with access to the staging secrets can use the staging
+S3/CloudFront media backend instead, so that Wagtail images and episode media
+stored there render locally:
 
 ```sh
 just dev
 ```
 
 The default settings module for `manage.py` is `config.settings.local`.
-Local and test settings use SQLite and do not require PostgreSQL. The default
-`just dev` command requires `sops`, `yq`, and staging SOPS decrypt access for
-media; use `just runserver-local-media` when you intentionally want filesystem
-media only.
+Local and test settings use SQLite and do not require PostgreSQL. `just dev`
+requires `sops`, `yq`, an ops-control checkout and staging SOPS decrypt access.
 
 ## Tests And Quality Checks
 
@@ -132,13 +154,14 @@ internals as a strict typing target.
 
 ### Continuous Integration
 
-`.github/workflows/ci.yml` runs on every push and pull request. The `check` job
+`.github/workflows/ci.yml` runs only when started by hand (`workflow_dispatch`),
+not on a push or pull request. The `check` job
 runs the same steps as `just check` (`uv sync --locked`, ruff lint, ruff format
 check, `ty`, pytest). Test settings use in-memory SQLite and local file storage,
 so the `check` job needs no database service and no secrets; browser tests
 stay skipped there. A separate `browser` job installs Chromium and its Linux
 dependencies, sets `DJANGO_CHAT_BROWSER_TESTS=1`, and runs the full browser suite
-against SQLite and local synthetic media (18 cases collected on 2026-11-07). The `docs` job runs `just docs-check`
+against SQLite and local synthetic media. The `docs` job runs `just docs-check`
 with locked dependencies. Neither job needs staging credentials or publishes
 artifacts. The `migrate` job runs `manage.py migrate` against an empty
 PostgreSQL 17 service database and an empty SQLite file, then
@@ -354,7 +377,7 @@ pages and feed URLs still use django-cast/Wagtail routes.
 Run the development server after importing the sample:
 
 ```sh
-just dev
+just runserver-local-media
 ```
 
 Then browse:
@@ -433,7 +456,8 @@ To exercise comments locally:
 
 1. Set `CAST_COMMENTS_ENABLED=true` in your `.env` (or export it) and restart
    `just runserver-local-media`.
-2. In the Wagtail admin, tick **comments_enabled** on the Podcast page. To hide
+2. In the Wagtail admin, open the podcast page (*Pages*, *Welcome to your new
+   Wagtail site!*, *Django Chat*), tick **comments_enabled** and publish. To hide
    comments for one episode, untick **comments_enabled** in that episode's
    editor. Django Chat exposes the episode-level toggle because django-cast's
    `comments_are_enabled` gate supports per-episode opt-out.
@@ -618,6 +642,8 @@ hit the live feed, Simplecast, real S3, or real MP3 files.
 
 ## Staging Transcript Import
 
+This needs the staging secrets, like `just dev`.
+
 Once local episodes have copied audio, pull the existing django-cast transcript
 artifacts from the current staging system into the same S3/CloudFront media
 backend used by `just dev`:
@@ -716,7 +742,7 @@ fixture. Both feeds are fetched through the import SSRF guard (`safe_urlopen` â€
 scheme check, connect-time IP pinning, redirect re-validation):
 
 ```sh
-just compare-live-feed --candidate-url https://djangochat.com/episodes/feed/podcast/mp3/rss.xml
+just compare-live-feed --candidate-url https://djangochat.staging.django-cast.com/episodes/feed/podcast/mp3/rss.xml
 ```
 
 `--source-url` defaults to the live Simplecast feed
@@ -829,13 +855,13 @@ and the sponsor page all share this lookup, and it runs once per request.
 ## Media Storage
 
 Local and test settings use filesystem media storage by default at the Django
-settings level. The default `just dev` command opts into the staging
-S3/CloudFront media backend because the imported local database can point at
-Wagtail files that live in staging media storage. S3-compatible media storage
+settings level, and so does `just runserver-local-media`. `just dev` opts into
+the staging S3/CloudFront media backend, for a local database that points at
+Wagtail files in staging media storage. S3-compatible media storage
 does not require or ship any credentials in the repository.
 
 To run the local dev server against the same S3/CloudFront media backend used
-by staging, use the encrypted staging SOPS file through the default dev command:
+by staging, use the encrypted staging SOPS file through `just dev`:
 
 ```sh
 just dev

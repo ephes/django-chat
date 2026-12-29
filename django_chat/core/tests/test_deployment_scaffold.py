@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -62,6 +63,39 @@ def test_staging_secret_defaults_to_ops_control() -> None:
         'DJANGO_CHAT_STAGING_SECRET_FILE := env_var_or_default("DJANGO_CHAT_STAGING_SECRET_FILE", '
         'OPS_CONTROL_DIR / "secrets/staging/django-chat.yml")'
     ) in justfile
+
+
+@pytest.mark.skipif(shutil.which("just") is None, reason="just is not installed")
+@pytest.mark.parametrize("recipe", ["manage", "test", "test-browser"])
+def test_just_recipes_keep_quoted_arguments_together(recipe: str, tmp_path: Path) -> None:
+    uv = tmp_path / "uv"
+    uv.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\"\n")
+    uv.chmod(0o755)
+
+    result = subprocess.run(
+        ["just", "--justfile", ROOT_DIR / "justfile", recipe, "-k", "feed and (artwork)"],
+        env={**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines()[-2:] == ["-k", "feed and (artwork)"]
+
+
+@pytest.mark.skipif(shutil.which("just") is None, reason="just is not installed")
+def test_just_dev_without_staging_secrets_names_the_local_alternative(tmp_path: Path) -> None:
+    result = subprocess.run(
+        ["just", "--justfile", ROOT_DIR / "justfile", "dev"],
+        env={**os.environ, "DJANGO_CHAT_STAGING_SECRET_FILE": str(tmp_path / "missing.yml")},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+    assert result.returncode != 0
+    assert "just runserver-local-media" in result.stderr
 
 
 def test_old_deploy_secret_paths_stay_gitignored() -> None:

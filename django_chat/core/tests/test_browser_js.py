@@ -961,7 +961,8 @@ def test_failed_comment_request_is_explained_in_the_form(
     page.locator("input[name='email']").fill("ada@example.com")
     page.get_by_role("button", name="Post comment").click()
 
-    failure = page.locator(".js-comments-form [role='alert']")
+    # The form also contains django-cast's own message, which stays hidden.
+    failure = page.locator(".js-comments-form [role='alert']:visible")
     expect(failure).to_contain_text("could not be sent")
     expect(text).to_have_value("Do not lose me.")
     assert native_dialogs == []

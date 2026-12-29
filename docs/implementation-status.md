@@ -682,7 +682,7 @@ files are now committed as they ran there.
 
 The 2026-12-11 interpreter update moves the local, CI and deployment pins
 from 3.15.2 to 3.15.3; the minimum stays 3.15.2, so the lock is unchanged.
-No uv release lists 3.15.3 yet, so CI reads uv's download catalog at the
+No uv release listed 3.15.3 then (0.14.0 does), so CI reads uv's download catalog at the
 astral-sh/uv commit that added it (`UV_PYTHON_DOWNLOADS_JSON_URL`), and the
 staging deploy installs the interpreter explicitly before the sync.
 

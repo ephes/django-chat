@@ -21,7 +21,7 @@ env:
   UV_NO_PROGRESS: "1"
   # Use the same security-patched Python as local development and deployment.
   UV_PYTHON: "3.15.3"
-  # No uv release lists CPython 3.15.3 yet (0.13.14 ends at 3.15.2): uv's
+  # The uv pinned below does not list CPython 3.15.3 (0.14.0 does): uv's
   # download catalog at the astral-sh/uv commit that added it. Drop this once
   # the pinned uv below knows 3.15.3.
   UV_PYTHON_DOWNLOADS_JSON_URL: "https://raw.githubusercontent.com/astral-sh/uv/d228b22887770685ad2c1110e4d07105c0e3026a/crates/uv-python-managed/download-metadata.json"

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- The first steps work without access to our staging secrets. README and
+  `docs/local-development.md` start with a clone and end at a running site
+  (`just runserver-local-media`); until now they ended at `just dev`, which stops
+  without those secrets. `just dev` now names the alternative.
+- `just manage`, `just test` and `just test-browser` keep quoted arguments
+  together, for example `just test -k "feed and artwork"`.
+- The browser test for a failed comment request ignores the hidden message that
+  django-cast now adds to the form.
 - Relock django-cast on `develop` from `3134014e` to `66c36137`, with migrations
   `cast.0099` to `cast.0107`. The player says that a file cannot be played
   instead of loading forever, the transcript review asks before unsaved choices

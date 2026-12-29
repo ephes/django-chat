@@ -20,11 +20,31 @@ build when started manually (`workflow_dispatch`; it does not run on push). No p
 
 ## Local Development
 
-This project requires Python 3.15.2 or newer within the 3.15 series and pins
-3.15.3 for local development, CI, and deployment configuration. `uv` reads
-`.python-version`; no uv release has a 3.15.3 download entry yet (0.13.14 ends
-at 3.15.2), so install it from uv's newer catalog as described in
-[`docs/local-development.md`](docs/local-development.md). See
+You need [git](https://git-scm.com/), [just](https://just.systems/) and
+[uv](https://docs.astral.sh/uv/) 0.14.0 or newer. uv downloads the pinned
+Python 3.15.3 itself; for an older uv see
+[`docs/local-development.md`](docs/local-development.md). Django Chat is a site,
+not a package: `django-chat` on PyPI is an unrelated project.
+
+From nothing to a running site with eight sample episodes:
+
+```sh
+git clone https://github.com/ephes/django-chat.git
+cd django-chat
+just install
+just manage migrate
+just manage import_django_chat_sample
+just manage createsuperuser
+just runserver-local-media
+```
+
+Open `http://localhost:8000/episodes/` for the episode list and
+`http://localhost:8000/cms/` for the Wagtail admin. Until something is imported,
+`/episodes/` answers 404. The import needs no network and copies no audio, so
+episode pages say "Audio copy pending."; `--copy-audio` (below) adds the player.
+If port 8000 is taken, pass another one: `just runserver-local-media 8001`.
+
+The sections below explain the single commands. See
 [`docs/local-development.md`](docs/local-development.md) for the full local
 workflow, environment file expectations, tooling commands, and hook setup.
 
@@ -109,12 +129,13 @@ just compare-feed
 
 Run strict live feed parity for the production cutover: compare the live
 Simplecast feed against a candidate self-hosted feed URL (the app-served
-django-cast feed route on staging or production). Both feeds are fetched through
+django-cast feed route on staging, and on `djangochat.com` once it is
+self-hosted). Both feeds are fetched through
 the import SSRF guard; the command exits non-zero on any subscriber-affecting
 regression:
 
 ```sh
-just compare-live-feed --candidate-url https://djangochat.com/episodes/feed/podcast/mp3/rss.xml
+just compare-live-feed --candidate-url https://djangochat.staging.django-cast.com/episodes/feed/podcast/mp3/rss.xml
 ```
 
 Measure generated feed timing/item count and episode-list timing/query count
@@ -124,7 +145,8 @@ after importing data:
 just manage measure_django_chat_catalog
 ```
 
-Import django-cast transcript artifacts from the current staging system:
+Import django-cast transcript artifacts from the current staging system (needs
+the staging secrets, like `just dev` below):
 
 ```sh
 just import-staging-transcripts
@@ -152,8 +174,14 @@ Run all local quality checks:
 just check
 ```
 
-Run the local development server. This uses the staging S3/CloudFront media
-backend by default so imported Wagtail images and episode media render locally:
+Run the local development server with media files on your disk:
+
+```sh
+just runserver-local-media
+```
+
+Maintainers with access to the staging secrets can use the staging S3/CloudFront
+media backend instead (needs `sops`, `yq` and an ops-control checkout):
 
 ```sh
 just dev

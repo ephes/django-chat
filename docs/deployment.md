@@ -405,7 +405,7 @@ October 2026). The rsynced `.python-version` must name the same version:
 `uv sync --frozen` honours it and would otherwise replace the venv with that
 interpreter. A test here keeps `.python-version` at 3.15.3. The deploy
 installs 3.15.3 explicitly before the sync (ops-deploy django_site
-`app.install_python`), because no uv release can download it yet. This configuration
+`app.install_python`), because uv before 0.14.0 cannot download it. This configuration
 update does not itself deploy the runtime to staging. To roll back, align the
 source requirement, source pin, and deployment configuration before redeploying.
 
