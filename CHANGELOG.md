@@ -8,6 +8,9 @@
   time and the shortcuts button. A long URL in a comment no longer pushes the
   comment form and the reply link off the screen. Very long words in a title or
   a speaker name wrap, so the transcript stays readable.
+- Episode filters: the date range has one blank choice instead of two, active
+  date and sort filters stay visible on phones, and after a search the keyboard
+  focus moves to the results instead of back to the top of the page.
 - "Start at" in the share dialog also accepts `H:MM:SS`, the form the player
   shows from one hour on. Until now the link silently had no start time.
 - Comment form: screen readers read the error message together with its field,

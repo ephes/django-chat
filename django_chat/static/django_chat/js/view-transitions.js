@@ -517,6 +517,10 @@
         throw new Error("Index navigation response is missing episode results.");
       }
 
+      const activeElement = document.activeElement;
+      const focusWasReplaced =
+        currentResults.contains(activeElement) ||
+        Boolean(document.querySelector(".filter-form")?.contains(activeElement));
       cleanupEntries = replaceEpisodeResults(currentResults, nextResults, previousResultsName);
       if (replaceFilterForm(nextDocument)) {
         document.dispatchEvent(new CustomEvent("django-chat:filter-form-replaced"));
@@ -525,6 +529,10 @@
       if (transitionKind === "pagination") {
         focusPaginationResults();
         scrollPaginationResultsIntoView();
+      } else if (focusWasReplaced) {
+        // The swap removed the focused control. Without this, keyboard users
+        // would start again at the top of the page after every search.
+        focusPaginationResults();
       }
       updateIndexStatus(url, transitionKind);
     });

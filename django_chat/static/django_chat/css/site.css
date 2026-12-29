@@ -2096,6 +2096,10 @@ h2[data-vt-episode-title] {
   }
 }
 
+/* Receives focus from view-transitions.js after a swap so that Tab goes on in
+   the new results. It is no control: no ring around the whole list. */
+.episode-results:focus { outline: none; }
+
 .episode-list {
   --episode-badge-size: clamp(4.5rem, 9vw, 9rem);
   display: grid;

@@ -989,6 +989,30 @@ def test_player_controls_fit_on_a_phone(
     assert _elements_beyond_viewport(page, ".cast-player__transport > *") == []
 
 
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
+def test_search_by_keyboard_moves_focus_to_the_results(
+    live_server: Any,
+    page: Page,
+) -> None:
+    page.goto(f"{live_server.url}{episode_index_path()}")
+    page.locator(".filter-form[data-filter-enhanced='true']").wait_for()
+    page.locator("#id_search").fill("tasks")
+    page.keyboard.press("Enter")
+    page.wait_for_function(
+        "() => new URL(window.location.href).searchParams.get('search') === 'tasks'"
+    )
+
+    # The swap replaces the focused field; focus must not fall back to <body>.
+    results = page.locator("[data-vt-results]")
+    expect(results).to_be_focused()
+    # The container is no control, so it shows no ring around the whole list.
+    expect(results).to_have_css("outline-style", "none")
+    page.keyboard.press("Tab")
+    assert page.evaluate(
+        "() => document.querySelector('[data-vt-results]').contains(document.activeElement)"
+    )
+
+
 def episode_index_path() -> str:
     return reverse("django_chat_episode_index")
 

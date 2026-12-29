@@ -178,6 +178,42 @@ def test_episode_index_no_results_state_renders_when_search_misses(
 
 
 @pytest.mark.django_db
+def test_episode_index_date_range_has_one_blank_choice(client: Client) -> None:
+    import_django_chat_sample()
+
+    body = client.get(episode_index_path()).content.decode()
+
+    date_range = body.split('<select name="date_facets"', 1)[1].split("</select>", 1)[0]
+    assert date_range.count('value=""') == 1
+    assert "All dates" in date_range
+    assert "---------" not in body
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("query", "expanded"),
+    [
+        ("", False),
+        ("?search=tasks&date_after=&date_before=&date_facets=&o=", False),
+        ("?date_after=2026-01-01", True),
+        ("?date_before=2026-01-01", True),
+        ("?date_facets=2026-01", True),
+        ("?o=visible_date", True),
+    ],
+)
+def test_episode_index_keeps_active_extra_filters_unfolded(
+    client: Client, query: str, expanded: bool
+) -> None:
+    import_django_chat_sample()
+
+    body = client.get(f"{episode_index_path()}{query}").content.decode()
+
+    toggle = tag_attrs(body, "input", {"id": "dc-filter-extras-toggle"})
+    assert toggle is not None
+    assert ("checked" in toggle) is expanded
+
+
+@pytest.mark.django_db
 def test_episode_index_marks_selected_ordering_in_form(client: Client) -> None:
     import_django_chat_sample()
 

@@ -1,6 +1,7 @@
 <div class="filter-form-wrap">
 <form method="get" class="filter-form" id="all-episodes" aria-label="Filter episodes" autocomplete="off" data-vt-transition="filter">
-  <input type="checkbox" id="dc-filter-extras-toggle" class="filter-extras-toggle" aria-label="Toggle additional filters">
+  {# Narrow screens fold the extras; keep them open while one of them is active. #}
+  <input type="checkbox" id="dc-filter-extras-toggle" class="filter-extras-toggle" aria-label="Toggle additional filters"{% if request.GET.date_after or request.GET.date_before or request.GET.date_facets or request.GET.o %} checked{% endif %}>
 
   <label class="visually-hidden" for="id_search">Search</label>
   <div class="filter-search{% if form.search.value %} filter-search--with-clear{% endif %}">
@@ -27,7 +28,7 @@
     <select name="date_facets" aria-label="Date range" autocomplete="off">
       <option value="">All dates</option>
       {% for value, label in form.date_facets.field.choices %}
-        <option value="{{ value }}"{% if form.date_facets.value == value %} selected{% endif %}>{{ label }}</option>
+        {% if value %}<option value="{{ value }}"{% if form.date_facets.value == value %} selected{% endif %}>{{ label }}</option>{% endif %}
       {% endfor %}
     </select>
 
