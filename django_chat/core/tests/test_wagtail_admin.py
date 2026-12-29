@@ -56,3 +56,22 @@ def test_podcast_explorer_defaults_to_episode_publish_date_order(client: Client)
         "boost-your-github-dx-adam-johnson",
         "pycon-us-2026-elaine-wong-jon-banafato",
     ]
+
+
+@pytest.mark.django_db
+def test_sidebar_page_explorer_lists_children_for_editors_only(admin_client: Client) -> None:
+    # The Wagtail sidebar loads its page tree from this API.
+    root = Page.objects.get(depth=1)
+    children = [page.pk for page in root.get_children()]
+    assert children
+    url = reverse("wagtailadmin_api:explorer", args=[root.pk])
+
+    response = admin_client.get(url)
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["page"]["id"] == root.pk
+    assert [child["id"] for child in data["children"]["items"]] == children
+    anonymous = Client().get(url)
+    assert anonymous.status_code == 302
+    assert anonymous["Location"].startswith(reverse("wagtailadmin_login"))

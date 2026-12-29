@@ -29,6 +29,9 @@
 - `apply_django_chat_speakers --seed-guest-voice-reference` accepts passages an
   editor has set to *No name*; until now a jingle blocked the voice reference.
 - Update sqlparse to 0.6.1 (CVE-2026-112307).
+- Update django-ninja to 1.7.3 (GHSA-8824-xgqv-rgm4, GHSA-3xhw-3fh7-p6fv) and
+  urllib3 to 2.8.1 (CVE-2026-141412, CVE-2026-141413, CVE-2026-141414,
+  CVE-2026-141415).
 - The test for the feed's show artwork no longer fails when the whole suite runs;
   an earlier test had left its feed in the cache.
 - The test suite is faster: test modules share one import of the sample catalog
