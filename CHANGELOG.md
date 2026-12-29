@@ -17,6 +17,11 @@
 - `prepare_django_chat_episode` shows the contributor links that are stored for a
   prepared episode, and stops when `--guest-url` names another link than the
   stored one. Until now it reported the new link although nothing changed.
+- After a comment request without a usable answer, the form asks visitors to
+  check whether the comment is already there before they send it again.
+- The subscribe page describes the second feed as what it is: the same episodes
+  with their show notes, without the audio file.
+
 - Relock django-cast on `develop` from `66c36137` to `6546bb1e`, without a
   migration. The confirmation before an audio is deleted also names the
   episodes whose unpublished changes use it, and long file names in the lists of

@@ -39,12 +39,12 @@
     </article>
 
     <section class="subscribe-audio stack" aria-labelledby="audio-feeds-heading">
-      <h2 class="subscribe-audio-heading" id="audio-feeds-heading">Site feed</h2>
-      <p class="subscribe-audio-intro">RSS for site updates beyond the podcast episode feed.</p>
+      <h2 class="subscribe-audio-heading" id="audio-feeds-heading">Show notes feed</h2>
+      <p class="subscribe-audio-intro">The same episodes for reading instead of listening.</p>
       <ul class="audio-feeds stack" role="list">
         <li class="audio-feed feed-card stack">
           <h3 class="feed-card-title feed-card-title--compact">Latest entries</h3>
-          <p class="feed-card-desc">Every new page or post on the site beyond episodes — use this if you want to follow the project itself, not just listen.</p>
+          <p class="feed-card-desc">Every episode with its show notes, without the audio file — for feed readers. Podcast apps need the MP3 feed above.</p>
           <pre class="feed-card-url"><code id="feed-url-blog">{{ request.scheme }}://{{ request.get_host }}{{ blog_feed_url }}</code></pre>
           <div class="feed-card-actions cluster">
             <button type="button" class="feed-action feed-action--primary" data-copy-target="feed-url-blog">

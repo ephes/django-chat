@@ -119,7 +119,9 @@
   };
 
   // When the request itself fails, ajaxcomments.js would alert "Internal CMS
-  // error". Cancel that and say in the form what happened to the text.
+  // error". Cancel that and say in the form what happened to the text. The
+  // comment may have been saved although the answer never arrived, so do not
+  // simply ask for another try: that would post it twice.
   const clearFailure = (form) => form.querySelector(".comment-failure")?.remove();
 
   window.addEventListener("cast:comments:error", (event) => {
@@ -130,7 +132,9 @@
     const message = document.createElement("p");
     message.className = "js-errors comment-failure";
     message.setAttribute("role", "alert");
-    message.textContent = "Your comment could not be sent. Your text is still here, please try again.";
+    message.textContent =
+      "We could not confirm that your comment was sent. Your text is still here. " +
+      "Open this page in a new tab and check whether the comment is already there before you send it again.";
     form.append(message);
   });
 
