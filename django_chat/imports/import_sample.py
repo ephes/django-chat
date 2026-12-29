@@ -419,7 +419,7 @@ def default_download_audio(source_url: str) -> DownloadedAudio:
             bounded_chunks(response, max_bytes=AUDIO_MAX_BYTES, deadline=deadline, timeout=60)
         )
         headers = response.headers
-        content_type = headers.get_content_type() if hasattr(headers, "get_content_type") else None
+        content_type = _response_content_type(headers)
         content_length = _optional_positive_int(headers.get("Content-Length"))
 
     return DownloadedAudio(
@@ -457,9 +457,7 @@ def default_stream_download_audio(
                     output.write(chunk)
                     byte_size += len(chunk)
                 headers = response.headers
-                content_type = (
-                    headers.get_content_type() if hasattr(headers, "get_content_type") else None
-                )
+                content_type = _response_content_type(headers)
                 content_length = _optional_positive_int(headers.get("Content-Length"))
         except BaseException:
             output.close()
@@ -569,6 +567,7 @@ def _ensure_podcast_cover_image(
     podcast_page = cast(Any, podcast)
     if not image_url or not image_bytes:
         return
+    _lock_current_page(podcast)
     suffix = Path(_source_url_filename(image_url) or "show-artwork.jpg").suffix
     filename = f"{uuid4().hex}{suffix}"
     attached: dict[str, int] = {}
@@ -672,6 +671,16 @@ def _get_or_create_podcast_page(
     return podcast, True
 
 
+def _lock_current_page(page: Page) -> None:
+    """Hold the page row until commit and load what an editor saved meanwhile.
+
+    Lock the row that Wagtail's own saves write first; locking the whole join
+    would start with the child tables and could deadlock with an editor.
+    """
+    Page.objects.select_for_update().get(pk=page.pk)
+    page.refresh_from_db()
+
+
 def _update_podcast_page(
     podcast: Podcast,
     rss_podcast: RssPodcast,
@@ -679,6 +688,8 @@ def _update_podcast_page(
 ) -> None:
     # Same rule as _update_episode_page: a saved revision makes the page
     # editor-owned.
+    if cast(Any, podcast).latest_revision_id is None:
+        _lock_current_page(podcast)
     if cast(Any, podcast).latest_revision_id is not None:
         return
     _update_podcast_page_fields(podcast, rss_podcast, simplecast_podcast)
@@ -717,6 +728,19 @@ def _update_podcast_page_fields(
 
 
 def _update_podcast_automatic_numbering(podcast: Podcast) -> None:
+    changes = _automatic_numbering_changes(podcast)
+    if changes:
+        # The podcast was read before the episodes; an editor may have set
+        # another number since then.
+        _lock_current_page(podcast)
+        changes = _automatic_numbering_changes(podcast)
+    if changes:
+        for field_name, value in changes.items():
+            setattr(podcast, field_name, value)
+        podcast.save(update_fields=list(changes))
+
+
+def _automatic_numbering_changes(podcast: Podcast) -> dict[str, Any]:
     max_episode_number = (
         Episode.objects.descendant_of(podcast).aggregate(max_episode_number=Max("episode_number"))[
             "max_episode_number"
@@ -725,15 +749,12 @@ def _update_podcast_automatic_numbering(podcast: Podcast) -> None:
     )
     page = cast(Any, podcast)
     next_episode_number = max(page.next_episode_number, max_episode_number + 1)
-    update_fields = []
+    changes: dict[str, Any] = {}
     if not page.automatic_episode_numbering_enabled and page.next_episode_number == 1:
-        page.automatic_episode_numbering_enabled = True
-        update_fields.append("automatic_episode_numbering_enabled")
+        changes["automatic_episode_numbering_enabled"] = True
     if page.next_episode_number != next_episode_number:
-        page.next_episode_number = next_episode_number
-        update_fields.append("next_episode_number")
-    if update_fields:
-        podcast.save(update_fields=update_fields)
+        changes["next_episode_number"] = next_episode_number
+    return changes
 
 
 def _update_podcast_metadata(
@@ -901,6 +922,8 @@ def _update_episode_page(
     # rows and leave the page (title, slug, body, explicit, block, ...) alone;
     # writing the live row here would also diverge from the editor's latest
     # revision. Pages never edited in Wagtail keep following the source.
+    if cast(Any, episode).latest_revision_id is None:
+        _lock_current_page(episode)
     if cast(Any, episode).latest_revision_id is not None:
         return
     _update_episode_page_fields(episode, episode_source, podcast=podcast)
@@ -979,6 +1002,7 @@ def _copy_episode_audio(
 
     downloaded = audio_downloader(source.url)
     _validate_audio_size(metadata, len(downloaded.content), downloaded.content_length)
+    _reject_text_response(downloaded.content_type, downloaded.content[:1024])
 
     return _save_downloaded_episode_audio(
         metadata,
@@ -1018,6 +1042,8 @@ def _copy_episode_audio_streaming(
         _validate_audio_size(metadata, downloaded.path.stat().st_size, downloaded.content_length)
         if downloaded.byte_size != downloaded.path.stat().st_size:
             raise ValueError("Downloaded audio size metadata does not match the file.")
+        with downloaded.path.open("rb") as audio_file:
+            _reject_text_response(downloaded.content_type, audio_file.read(1024))
 
         return _save_downloaded_episode_audio(
             metadata,
@@ -1035,6 +1061,27 @@ def _validate_audio_size(
         raise ValueError("Audio source returned empty or oversized content.")
     if expected is not None and actual != expected:
         raise ValueError("Audio source length does not match the expected byte size.")
+
+
+def _response_content_type(headers: Any) -> str | None:
+    # Without a usable header get_content_type() answers "text/plain", which
+    # would make an audio file look like an error page.
+    if "/" not in (headers.get("Content-Type") or ""):
+        return None
+    return headers.get_content_type()
+
+
+def _reject_text_response(content_type: str | None, head: bytes) -> None:
+    """Refuse an error page that a server sent with HTTP 200 instead of the audio."""
+    if _is_text_content_type(content_type or "") or head.removeprefix(
+        b"\xef\xbb\xbf"
+    ).lstrip().startswith((b"<", b"{")):
+        raise ValueError("Audio source returned a text response, not audio.")
+
+
+def _is_text_content_type(content_type: str) -> bool:
+    main_type, _, subtype = content_type.lower().partition("/")
+    return main_type == "text" or subtype.endswith(("html", "json", "xml"))
 
 
 def _save_downloaded_episode_audio(
@@ -1136,6 +1183,8 @@ def _existing_audio_matches_source(
     storage_name = cast(str, audio_metadata.storage_name)
     return (
         audio_metadata.source_url == source.url
+        # An error page stored by an earlier import is no copy of the source.
+        and not _is_text_content_type(cast(str, audio_metadata.source_content_type))
         and bool(storage_name)
         and audio_file.name == storage_name
         and audio_file.storage.exists(audio_file.name)
@@ -1275,8 +1324,9 @@ def _attach_episode_audio(metadata: EpisodeSourceMetadata, audio: Audio) -> None
         # Editor-owned page (see _update_episode_page): keep the editor's audio
         # choice; the copied file stays available in the media library.
         return
-    Episode.objects.filter(pk=episode.pk).update(podcast_audio=audio)
-    episode_fields.podcast_audio = audio
+    # An editor may have saved the page since it was read.
+    if Episode.objects.filter(pk=episode.pk, latest_revision=None).update(podcast_audio=audio):
+        episode_fields.podcast_audio = audio
 
 
 def _audio_data(

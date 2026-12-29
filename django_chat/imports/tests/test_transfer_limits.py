@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import socket
+from email.message import Message
 from http.client import HTTPResponse
 from pathlib import Path
 
@@ -18,7 +19,7 @@ LONG_TIMEOUT = 3600
 
 
 class Response(io.BytesIO):
-    def __init__(self, body: bytes, headers: dict[str, str]) -> None:
+    def __init__(self, body: bytes, headers: dict[str, str] | Message) -> None:
         super().__init__(body)
         self.headers = headers
         self.sizes: list[int] = []
@@ -95,6 +96,28 @@ def test_default_fetchers_bound_and_close(kind, mode, tmp_path, monkeypatch, fak
             fetch(kind, tmp_path)
         assert not (tmp_path / "audio").exists()
     assert response.closed
+
+
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [(None, None), ("mp3", None), ("audio/mpeg", "audio/mpeg"), ("text/html; x=y", "text/html")],
+)
+def test_audio_downloads_report_only_a_type_the_server_sent(
+    header, expected, tmp_path, monkeypatch, fake_socket
+):
+    def open_response(*args, **kwargs):
+        response = Response(b"abc", {})
+        response.headers = Message()
+        if header is not None:
+            response.headers["Content-Type"] = header
+        return response
+
+    monkeypatch.setattr(sample, "safe_urlopen", open_response)
+    monkeypatch.setattr(sample, "AUDIO_MAX_BYTES", 8)
+
+    assert sample.default_download_audio(URL).content_type == expected
+    streamed = sample.default_stream_download_audio(URL, tmp_path / "audio")
+    assert streamed.content_type == expected
 
 
 def test_stalled_chunk_framing_is_interrupted(monkeypatch):

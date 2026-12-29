@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Imports keep a change that an editor saves while the import is running. An
+  episode or podcast page that was published, saved as a draft or unpublished in
+  that moment could be overwritten or go live again.
+- Imports leave out an episode that Simplecast marks as hidden only in its
+  episode list; until now it went live when the detail record did not say so.
+- Audio copies refuse a text response such as an HTML error page, also when it
+  came with status 200, and fetch such a file again if an earlier import stored
+  it with a text content type. Until now it was published as an MP3.
 - Relock django-cast on `develop` from `66c36137` to `6546bb1e`, without a
   migration. The confirmation before an audio is deleted also names the
   episodes whose unpublished changes use it, and long file names in the lists of

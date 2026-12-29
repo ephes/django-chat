@@ -12,6 +12,7 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import override_settings
 
+from django_chat.imports import import_sample
 from django_chat.imports.import_catalog import (
     CatalogSourceData,
     CatalogSourceFetchSummary,
@@ -40,6 +41,7 @@ from django_chat.imports.source_data import (
     RssEpisode,
     merge_episode_sources,
 )
+from django_chat.imports.tests.test_catalog_boundaries import artwork
 
 
 def test_live_catalog_loader_follows_simplecast_pagination_and_details() -> None:
@@ -258,6 +260,134 @@ def _load_with_hidden(number: int) -> CatalogSourceData:
         text_fetcher=lambda _url, _timeout: _rss_xml(3),
         json_fetcher=HiddenEpisodeJsonFetcher(),
     )
+
+
+def _load_with_hidden_flags(*, listed: bool | None, detail: bool | None) -> CatalogSourceData:
+    class HiddenFlagsJsonFetcher(FakeCatalogJsonFetcher):
+        def __call__(self, source_url: str, _timeout: float) -> dict[str, Any]:
+            payload = super().__call__(source_url, _timeout)
+            for episode in payload.get("collection", []):
+                if episode.get("id") == "episode-3":
+                    episode["is_hidden"] = listed
+            if payload.get("id") == "episode-3":
+                payload["is_hidden"] = detail
+            return payload
+
+    return load_live_catalog_source_data(
+        max_episodes=3,
+        simplecast_page_size=2,
+        text_fetcher=lambda _url, _timeout: _rss_xml(3),
+        json_fetcher=HiddenFlagsJsonFetcher(),
+    )
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("listed", "detail"), [(True, None), (True, False), (None, True), (False, True)]
+)
+def test_hidden_flag_of_either_simplecast_copy_keeps_the_episode_out(
+    listed: bool | None, detail: bool | None
+) -> None:
+    result = import_django_chat_catalog(
+        _load_with_hidden_flags(listed=listed, detail=detail)
+    ).import_result
+
+    assert result.episodes_hidden == ("Catalog Episode 3",)
+    assert not Episode.objects.filter(episode_number=3).exists()
+
+
+def _edit_page(page: Any, action: str) -> None:
+    if action == "unpublish":
+        page.unpublish()
+        return
+    page.title = "Edited title"
+    revision = page.save_revision()
+    if action == "publish":
+        revision.publish()
+
+
+def _editorial_state(page: Any) -> dict[str, Any]:
+    fields = ("title", "live", "latest_revision_id", "live_revision_id", "has_unpublished_changes")
+    return type(page).objects.values(*fields).get(pk=page.pk)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("action", ["publish", "draft", "unpublish"])
+@pytest.mark.parametrize(
+    ("model", "update"), [(Episode, "_update_episode_page"), (Podcast, "_update_podcast_page")]
+)
+def test_edit_made_after_the_import_read_the_page_is_kept(
+    monkeypatch: Any, tmp_path: Path, model: Any, update: str, action: str
+) -> None:
+    with override_settings(MEDIA_ROOT=tmp_path):
+        import_django_chat_catalog(
+            _load_with_outage(), copy_audio=True, audio_downloader=FakeStreamingAudioDownloader()
+        )
+    original = getattr(import_sample, update)
+    edited: list[dict[str, Any]] = []
+
+    def edit_first(page: Any, *args: Any, **kwargs: Any) -> None:
+        if not edited:
+            _edit_page(model.objects.get(pk=page.pk), action)
+            edited.append(_editorial_state(page))
+        original(page, *args, **kwargs)
+
+    monkeypatch.setattr(import_sample, update, edit_first)
+    import_django_chat_catalog(_load_with_outage())
+
+    page = model.objects.get(title=edited[0]["title"])
+    assert _editorial_state(page) == edited[0]
+    assert page.live is (action != "unpublish")
+
+
+@pytest.mark.django_db
+def test_next_number_an_editor_sets_during_the_import_is_kept(monkeypatch: Any) -> None:
+    import_django_chat_catalog(_load_with_hidden(3))
+    podcast = Podcast.objects.get()
+    podcast.save_revision()
+    original = import_sample._update_podcast_automatic_numbering
+
+    def edit_first(page: Any) -> None:
+        Podcast.objects.filter(pk=page.pk).update(next_episode_number=250)
+        original(page)
+
+    monkeypatch.setattr(import_sample, "_update_podcast_automatic_numbering", edit_first)
+    # Adds episode 3, so the number read at the start is too low.
+    import_django_chat_catalog(_load_with_outage())
+
+    podcast.refresh_from_db()
+    assert cast(Any, podcast).next_episode_number == 250
+
+
+@pytest.mark.django_db
+def test_podcast_edit_made_while_the_cover_is_attached_is_kept(
+    monkeypatch: Any, tmp_path: Path
+) -> None:
+    import_django_chat_catalog(_load_with_outage())
+    original = import_sample._ensure_podcast_cover_image
+    edited: list[dict[str, Any]] = []
+
+    def edit_first(podcast: Any, *args: Any) -> None:
+        _edit_page(Podcast.objects.get(pk=podcast.pk), "publish")
+        edited.append(_editorial_state(podcast))
+        original(podcast, *args)
+
+    monkeypatch.setattr(import_sample, "_ensure_podcast_cover_image", edit_first)
+    with override_settings(MEDIA_ROOT=tmp_path):
+        import_django_chat_source_data(
+            replace(
+                _load_with_outage().source_data,
+                rss_podcast=replace(
+                    _load_with_outage().source_data.rss_podcast,
+                    image_url="https://image.simplecastcdn.com/show.png",
+                ),
+            ),
+            cover_image_downloader=lambda _url: artwork(),
+        )
+
+    podcast = cast(Any, Podcast.objects.get())
+    assert _editorial_state(podcast) == edited[0]
+    assert podcast.cover_image_id is not None
 
 
 def _run_catalog_command(monkeypatch: Any, catalog: CatalogSourceData, *options: str) -> str:

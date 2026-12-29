@@ -580,6 +580,8 @@ Safe rerun behavior:
   page itself (title, slug, body, summary, keywords, explicit, publishing
   numbers, attached audio) untouched; `--copy-audio` still copies the file into
   the media library but does not re-attach it. Pages never edited in Wagtail keep following the source.
+  A change an editor saves while an import is running is kept too: the import
+  locks and reads each page again right before it writes it.
   The importer never sets the iTunes `block` flag; it keeps the model default on
   new pages and an editor's choice on existing ones.
 - The podcast page follows the same rule: once it was saved in Wagtail, imports
@@ -598,7 +600,8 @@ Safe rerun behavior:
   the page would go live under a provisional address or without show notes. The
   command names the episodes it left out (`episodes_skipped`); a later run
   imports them. `import_django_chat_sample` still creates them from the RSS data.
-- An episode that Simplecast marks as hidden (`is_hidden`) is not imported. The
+- An episode that Simplecast marks as hidden (`is_hidden`) in its episode list or
+  its detail record is not imported, even if the two disagree. The
   command names it (`episodes_hidden`); once it is shown again at the source,
   the next run imports it. An episode imported before it was hidden is neither
   deleted nor taken offline nor updated. The command names it as still public;
@@ -610,6 +613,10 @@ Safe rerun behavior:
   in-memory reads.
 - Existing copied audio is skipped when the stored file still exists and the
   recorded source URL still matches.
+- A text response such as an HTML error page is refused as audio, also when the
+  server sent it with status 200: the command stops with an error and stores
+  nothing for that episode. An error page that an earlier import stored with a
+  text content type is fetched again.
 - An MP3 that an editor replaced in the imported audio is kept, together with
   the audio's title and other fields, even when the source audio changes. The
   import recognizes it by its file name, which differs from the recorded one.

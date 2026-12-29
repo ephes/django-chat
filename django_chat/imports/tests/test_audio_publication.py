@@ -22,6 +22,12 @@ def download(url):
     return sample.DownloadedAudio(b"original audio", content_length=14, filename="synthetic.mp3")
 
 
+def error_page(content, content_type):
+    return lambda url: sample.DownloadedAudio(
+        content, content_type=content_type, content_length=len(content), filename="synthetic.mp3"
+    )
+
+
 def copy(metadata, streaming, callback):
     if not streaming:
         return sample.copy_django_chat_sample_audio((metadata,), audio_downloader=callback)
@@ -32,6 +38,7 @@ def copy(metadata, streaming, callback):
         return sample.DownloadedAudioFile(
             destination,
             len(payload.content),
+            content_type=payload.content_type,
             content_length=payload.content_length,
             filename="synthetic.mp3",
         )
@@ -197,3 +204,46 @@ def test_long_slug_keeps_full_unique_generation_in_storage_name(audio_state):
             full_name = field.generate_filename(previous.audio, name)
             assert len(full_name) <= field.max_length
             assert identity.hex in full_name
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("streaming", [False, True])
+@pytest.mark.parametrize(
+    ("content", "content_type"),
+    [
+        (b"Sorry, try again later.", "text/html"),
+        (b"Sorry, try again later.", "text/plain"),
+        (b'{"error": "expired"}', "application/problem+json"),
+        (b"\xef\xbb\xbf\n <!DOCTYPE html><title>Not found</title>", "audio/mpeg"),
+        (b'<?xml version="1.0"?><Error/>', None),
+    ],
+)
+def test_error_page_is_not_stored_as_audio(audio_state, streaming, content, content_type):
+    metadata, previous, root = audio_state
+    EpisodeSourceMetadata.objects.filter(pk=metadata.pk).update(
+        simplecast_audio_file_url="https://media.example.test/new.mp3"
+    )
+    metadata.refresh_from_db()
+    before = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+    with pytest.raises(ValueError, match="not audio"):
+        copy(metadata, streaming, error_page(content, content_type))
+
+    previous.audio_metadata.refresh_from_db()
+    assert previous.audio_metadata.storage_name == previous.audio.mp3.name
+    assert {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("streaming", [False, True])
+def test_error_page_stored_by_an_earlier_import_is_fetched_again(audio_state, streaming):
+    metadata, previous, root = audio_state
+    EpisodeAudioImportMetadata.objects.filter(pk=previous.audio_metadata.pk).update(
+        source_content_type="text/html"
+    )
+
+    result = copy(metadata, streaming, download)[0]
+
+    assert result.file_copied
+    assert (root / result.audio.mp3.name).read_bytes() == b"original audio"
+    assert not copy(metadata, streaming, error_page(b"", None))[0].file_copied

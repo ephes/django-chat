@@ -399,6 +399,7 @@ def merge_episode_sources(
     by_id: dict[str, SimplecastEpisode] = {}
     guid_by_id: dict[str, str] = {}
     id_by_guid: dict[str, str] = {}
+    hidden_ids = {episode.id for episode in simplecast_episodes if episode.is_hidden}
     for episode in simplecast_episodes:
         previous = by_id.get(episode.id)
         if episode.guid:
@@ -417,6 +418,10 @@ def merge_episode_sources(
     for episode_id, episode in by_id.items():
         if not episode.guid and episode_id in guid_by_id:
             by_id[episode_id] = replace(episode, guid=guid_by_id[episode_id])
+    # Hidden in any copy means hidden: the import leaves the episode out and
+    # names it instead of publishing it on contradictory data.
+    for episode_id in hidden_ids:
+        by_id[episode_id] = replace(by_id[episode_id], is_hidden=True)
     simplecast_by_key: dict[str, list[SimplecastEpisode]] = {}
     for episode in by_id.values():
         for key in _simplecast_match_keys(episode):

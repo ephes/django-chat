@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 from cast.models import Episode, Podcast
-from django.db import connection, connections
+from django.db import connection, connections, transaction
 from django.test import override_settings
 
 from django_chat.imports import import_sample as importer
@@ -76,3 +76,36 @@ def test_postgres_first_import_has_one_owner(monkeypatch: Any) -> None:
     assert Episode.objects.count() == len(source.episodes)
     assert podcast.numchild == podcast.get_children().count() == len(source.episodes)
     assert importer.import_django_chat_source_data(source).episodes_created == 0
+
+
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
+def test_postgres_import_waits_for_an_open_editor_transaction(monkeypatch: Any) -> None:
+    if connection.vendor != "postgresql":
+        pytest.skip("requires two committed PostgreSQL connections; see import docs")
+    source = importer.load_sample_source_data()
+    page = importer.import_django_chat_source_data(source).episodes[0]
+    original = importer._update_episode_page
+    reached = threading.Event()
+
+    def observe(episode: Any, *args: Any, **kwargs: Any) -> None:
+        if episode.pk == page.pk:
+            reached.set()
+        original(episode, *args, **kwargs)
+
+    def run() -> None:
+        connections.close_all()
+        try:
+            importer.import_django_chat_source_data(source)
+        finally:
+            connections.close_all()
+
+    monkeypatch.setattr(importer, "_update_episode_page", observe)
+    with ThreadPoolExecutor(max_workers=1) as workers:
+        with transaction.atomic():
+            Episode.objects.get(pk=page.pk).unpublish()
+            pending = workers.submit(run)
+            assert reached.wait(10)
+            with pytest.raises(TimeoutError):
+                pending.result(timeout=1)
+        pending.result(timeout=20)
+    assert not Episode.objects.get(pk=page.pk).live
