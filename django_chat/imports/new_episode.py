@@ -180,12 +180,12 @@ def plan_prepare(episode: Any, *, guest_name: str | None, guest_url: str | None)
         ),
         *(_host_assignment(episode, host_slug) for host_slug in HOST_SLUGS),
     ]
-    existing = [
-        (assignment.contributor_id, assignment.role)
-        for assignment in EpisodeContributor.objects.filter(episode=episode).order_by(
-            "sort_order", "pk"
-        )
-    ]
+    stored = list(
+        EpisodeContributor.objects.filter(episode=episode)
+        .select_related("link")
+        .order_by("sort_order", "pk")
+    )
+    existing = [(assignment.contributor_id, assignment.role) for assignment in stored]
     wanted = [(a.contributor.pk if a.contributor else None, a.role) for a in assignments]
     already_prepared = existing == wanted
     if existing and not already_prepared:
@@ -193,6 +193,18 @@ def plan_prepare(episode: Any, *, guest_name: str | None, guest_url: str | None)
             "The episode already has other contributor assignments. Check them in Wagtail "
             "(episode page > Contributors) before preparing it."
         )
+    if already_prepared:
+        # Links stay as they are stored; the editors may have chosen others.
+        for assignment, row in zip(assignments, stored, strict=True):
+            assignment.link = row.link
+        stored_link = assignments[0].link
+        stored_url = stored_link.url if stored_link is not None else None
+        if guest_url and stored_url != guest_url:
+            raise NewEpisodeError(
+                f"{name} is already assigned with "
+                f"{f'the link {stored_url}' if stored_url else 'no link'}, not {guest_url}. "
+                "Change the link in Wagtail (episode page > Contributors) or omit --guest-url."
+            )
     lines.append("Contributors in order: " + "; ".join(a.describe() for a in assignments))
     if guest is None:
         lines.append(f"New guest contributor with website link {url}")

@@ -104,7 +104,10 @@ just staging-manage prepare_django_chat_episode <page-id> \
 ```
 
 A guest who was on the show before is reused with their existing record and
-link, and their voice reference lets Voxhelm recognise them. The command
+link, and their voice reference lets Voxhelm recognise them. If the episode
+already has its contributors, the command shows the links stored there and stops
+when `--guest-url` names another one; change it in Wagtail (episode page >
+Contributors). The command
 handles one guest; for two guests assign the contributors in Wagtail
 (episode page > Contributors) and see
 [Two (or more) guests](contributors-and-diarization.md#two-or-more-guests).

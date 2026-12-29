@@ -164,6 +164,44 @@ def test_prepare_reuses_an_existing_guest(hosts: dict[str, Any]) -> None:
 
 
 @pytest.mark.django_db
+def test_prepare_again_shows_the_stored_links(hosts: dict[str, Any]) -> None:
+    guest = Contributor.objects.create(display_name=GUEST, slug="andrew-miller", visible=True)
+    for sort_order, name in enumerate(("first", "second")):
+        ContributorLink.objects.create(
+            contributor=guest,
+            service="website",
+            url=f"https://{name}.example/",
+            sort_order=sort_order,
+        )
+    second = ("--guest-url", "https://second.example/")
+    run("prepare_django_chat_episode", NEW_SLUG, *second, "--apply")
+    episode = Episode.objects.get(slug=NEW_SLUG)
+    stored = assignments(episode)
+    assert stored[0] == (GUEST, "guest", "https://second.example/")
+
+    # Without the option the plan names the stored link, not the guest's first one.
+    for options in ([], ["--apply"], second):
+        output = run("prepare_django_chat_episode", NEW_SLUG, *options)
+        assert "Andrew Miller (guest, https://second.example/)" in output
+
+    # Another link has to be chosen in Wagtail; the command says so.
+    for options in ([], ["--apply"]):
+        with pytest.raises(CommandError) as error:
+            run(
+                "prepare_django_chat_episode",
+                NEW_SLUG,
+                "--guest-url",
+                "https://first.example/",
+                *options,
+            )
+        assert "with the link https://second.example/, not https://first.example/" in str(
+            error.value
+        )
+        assert "in Wagtail" in str(error.value)
+    assert assignments(episode) == stored
+
+
+@pytest.mark.django_db
 def test_prepare_refuses_other_existing_assignments(hosts: dict[str, Any]) -> None:
     episode = Episode.objects.get(slug=NEW_SLUG)
     EpisodeContributor.objects.create(
