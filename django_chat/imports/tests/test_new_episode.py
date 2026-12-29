@@ -306,6 +306,35 @@ def test_apply_speakers_names_a_split_guest_and_seeds_the_reference(hosts: dict[
 
 
 @pytest.mark.django_db
+def test_seed_accepts_passages_an_editor_left_without_a_name(hosts: dict[str, Any]) -> None:
+    run("prepare_django_chat_episode", NEW_SLUG, "--apply")
+    episode = Episode.objects.get(slug=NEW_SLUG)
+    transcript = attach_transcript(
+        episode,
+        host_segments(0, "Speaker 1", WILL)
+        + host_segments(5, "Speaker 2", CARLTON)
+        + guest_segments(10, 4, 10.0)
+        # A jingle and an unreviewed passage.
+        + [segment(50, 51, "Speaker 4", None), segment(51, 52, "Speaker 4", None)],
+    )
+    transcript.save_known_speaker_editor_decisions({14: {"action": "reject", "speaker": ""}})
+
+    output = run("apply_django_chat_speakers", NEW_SLUG)
+    assert "without a speaker: 1" in output
+    assert "set to No name in the review: 1" in output
+    with pytest.raises(CommandError, match="Passages without a speaker remain"):
+        run("apply_django_chat_speakers", NEW_SLUG, "--seed-guest-voice-reference")
+
+    transcript.refresh_from_db()
+    transcript.save_known_speaker_editor_decisions({15: {"action": "reject", "speaker": ""}})
+    output = run("apply_django_chat_speakers", NEW_SLUG, "--seed-guest-voice-reference")
+
+    assert "without a speaker: 0" in output
+    reference = ContributorVoiceReference.objects.get()
+    assert (float(reference.start_seconds), float(reference.end_seconds)) == (10.0, 40.0)
+
+
+@pytest.mark.django_db
 def test_seed_refuses_without_a_clean_stretch(hosts: dict[str, Any]) -> None:
     run("prepare_django_chat_episode", NEW_SLUG, "--apply")
     episode = Episode.objects.get(slug=NEW_SLUG)

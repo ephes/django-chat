@@ -17,7 +17,7 @@ from typing import Any
 from cast import models as cast_models
 from cast.models import Audio, Episode
 from cast.models import contributors as contributor_models
-from cast.transcripts import parsing
+from cast.transcripts import known_speakers, parsing
 from django.db import transaction
 from django.utils.text import slugify
 
@@ -253,29 +253,45 @@ def visible_contributor_names(episode: Any) -> set[str]:
     }
 
 
-def public_speakers(transcript: Any, names: set[str]) -> list[str]:
-    """Speaker per Podlove passage as published: a label outside ``names`` counts as none."""
-    rows = transcript.podlove_data.get("transcripts", [])
-    speakers = [(row.get("speaker") or "") for row in rows if isinstance(row, dict)]
-    return [speaker if speaker in names else "" for speaker in speakers]
+def public_speakers(transcript: Any, names: set[str]) -> list[tuple[int | None, str]]:
+    """Start and published speaker per Podlove passage: a label outside ``names`` counts as none."""
+    rows = [row for row in transcript.podlove_data.get("transcripts", []) if isinstance(row, dict)]
+    return [
+        (row.get("start_ms"), speaker if (speaker := row.get("speaker") or "") in names else "")
+        for row in rows
+    ]
+
+
+def passages_kept_without_name(transcript: Any) -> Counter[int | None]:
+    """Passages per start for which an editor chose *No name* in the review."""
+    return Counter(
+        parsing.speaker_suggestion_start_ms(segment.get("start"))
+        for segment in transcript.get_speaker_suggestions()
+        if known_speakers.segment_has_reject_decision(segment)
+    )
 
 
 def apply_speakers(episode: Any) -> tuple[list[str], int]:
     """Apply the known-speaker suggestions and report who speaks how often.
 
-    Returns the report lines and the number of passages without a speaker.
+    Returns the report lines and the number of passages without a speaker that
+    no editor has decided to leave without a name.
     """
     transcript = _transcript(episode)
     transcript.apply_known_speaker_suggestions(smooth=False)
     transcript.refresh_from_db()
     contributor_names = visible_contributor_names(episode)
-    speakers = public_speakers(transcript, contributor_names)
-    counts = Counter(speakers)
-    unnamed = counts.pop("", 0)
+    passages = public_speakers(transcript, contributor_names)
+    counts = Counter(speaker for _, speaker in passages if speaker)
+    unnamed_starts = Counter(start for start, speaker in passages if not speaker)
+    kept_without_name = (unnamed_starts & passages_kept_without_name(transcript)).total()
+    unnamed = unnamed_starts.total() - kept_without_name
     summary = transcript.get_speaker_suggestion_summary()
-    lines = [f"Passages: {len(speakers)}"]
+    lines = [f"Passages: {len(passages)}"]
     lines.extend(f"  {name}: {count}" for name, count in counts.most_common())
     lines.append(f"  without a speaker: {unnamed}")
+    if kept_without_name:
+        lines.append(f"  set to No name in the review: {kept_without_name}")
     labels = summary.get("raw_diarization_labels")
     if isinstance(labels, dict):
         lines.append("Diarization labels:")

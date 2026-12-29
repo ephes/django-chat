@@ -150,6 +150,10 @@ passages under one speaker heading, so a passage without a name appears under
 the previous speaker. That is how the guest's first answer in episode 211
 appeared under Will Vincent.
 
+For a passage that belongs to none of the contributors, such as a jingle or a
+quoted clip, choose *No name*. Step 6 accepts it, and the report counts it as
+"set to No name in the review". It stays in the *Without a speaker* list.
+
 Then read the transcript page
 (`/episodes/<slug>/transcript/`) from the start, and look closely at
 the places where the speaker changes most often:
@@ -178,8 +182,8 @@ the transcript files is needed before the review.
 just staging-manage apply_django_chat_speakers <page-id> --seed-guest-voice-reference
 ```
 
-This applies the names again, refuses while any passage is without a speaker,
-and gives a new guest an approved 30-second voice reference from the first
+This applies the names again, refuses while any passage is without a speaker
+(except those set to *No name*), and gives a new guest an approved 30-second voice reference from the first
 uninterrupted stretch of their speech in which no other speaker's voice scores
 above 0.3. With it, Voxhelm recognises the guest in a later episode. On
 staging the reference rests on the owner's standing decision of 2026-11-13 to

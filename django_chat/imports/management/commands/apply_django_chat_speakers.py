@@ -19,7 +19,8 @@ class Command(BaseCommand):
     help = (
         "Apply the known-speaker suggestions of an episode's transcript and report the "
         "passages per speaker and those without one. With --seed-guest-voice-reference, also "
-        "give the guest a voice reference once no passage is left without a speaker."
+        "give the guest a voice reference once every passage has a speaker or is set to "
+        "*No name* in the review."
     )
 
     def add_arguments(self, parser: CommandParser) -> None:
@@ -46,7 +47,8 @@ class Command(BaseCommand):
             if options["seed_guest_voice_reference"]:
                 if unnamed:
                     raise CommandError(
-                        "Passages without a speaker remain. Review them before seeding."
+                        "Passages without a speaker remain. Give each one a speaker or "
+                        "*No name* in the review before seeding."
                     )
                 for line in seed_guest_voice_reference(episode, apply=True):
                     self.stdout.write(line)

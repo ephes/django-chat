@@ -10,6 +10,8 @@
   artwork.
 - Episode pages and the episode list show the duration of the audio file. An
   episode created in Wagtail had none.
+- `apply_django_chat_speakers --seed-guest-voice-reference` accepts passages an
+  editor has set to *No name*; until now a jingle blocked the voice reference.
 - The new-episode guide also finds episodes that were imported but have no
   contributors or transcript yet, and warns that the first show-note link is
   not always the guest's (`docs/new-episode.md`).
