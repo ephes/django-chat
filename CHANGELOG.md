@@ -16,6 +16,8 @@
 - Comment form: screen readers read the error message together with its field,
   and a failed request is explained in the form instead of an "Internal CMS
   error" alert.
+- Wagtail: the show-note icon picker is reachable on a phone, and the "Icon" text
+  field, which was overwritten on every save, is hidden.
 - The podcast feed gets its show artwork (`itunes:image`), which podcast
   directories require. `--copy-cover-image` had set only the page's cover, not
   the artwork the feed publishes; it now fills whichever is missing. Run

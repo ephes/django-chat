@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from django import forms
 from wagtail import blocks
 
 from django_chat.imports.show_notes import display_icon, materialize_icon
@@ -20,8 +19,12 @@ def _kind_block() -> blocks.ChoiceBlock:
 
 
 def _icon_block() -> blocks.CharBlock:
-    """Materialized concrete icon kind, set by the system; hidden in the admin."""
-    return blocks.CharBlock(required=False, default="", widget=forms.HiddenInput)
+    """Materialized concrete icon kind, set by the system; ``clean`` overwrites it.
+
+    Wagtail draws a child's label outside its widget, so a hidden input would
+    leave a bare "Icon" label. ``icon_choice_widget.css`` hides the whole field
+    by this class instead."""
+    return blocks.CharBlock(required=False, default="", form_classname="show-note-stored-icon")
 
 
 class IconBlockMixin:

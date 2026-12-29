@@ -10,6 +10,7 @@ import django_comments
 import pytest
 from cast.models import Audio, Episode
 from django.apps import apps
+from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.sites.models import Site
 from django.core.files.base import ContentFile
@@ -1011,6 +1012,39 @@ def test_search_by_keyboard_moves_focus_to_the_results(
     assert page.evaluate(
         "() => document.querySelector('[data-vt-results]').contains(document.activeElement)"
     )
+
+
+@pytest.fixture
+def show_note_editor(sample_site: None) -> Iterator[tuple[Page, int]]:
+    get_user_model().objects.create_superuser("editor", "editor@example.com", "test-password")
+    episode = Episode.objects.get(slug="django-tasks-jake-howard")
+    for page in _playwright_page():
+        yield page, episode.pk
+
+
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
+def test_show_note_icon_editor_is_reachable_on_a_phone(
+    live_server: Any,
+    show_note_editor: tuple[Page, int],
+) -> None:
+    page, episode_id = show_note_editor
+    edit_path = reverse("wagtailadmin_pages:edit", args=[episode_id])
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto(f"{live_server.url}{reverse('wagtailadmin_login')}?next={edit_path}")
+    page.locator("input[name='username']").fill("editor")
+    page.locator("input[name='password']").fill("test-password")
+    page.locator("button[type='submit']").click()
+
+    picker = page.locator(".icon-choice__manual-summary").first
+    picker.scroll_into_view_if_needed()
+    expect(picker).to_be_visible()
+    assert _elements_beyond_viewport(page, ".icon-choice__manual-summary") == []
+
+    # The stored icon is overwritten on save, so editors do not get a field for it.
+    stored = page.locator("[data-contentpath='icon']")
+    assert stored.count() > 0
+    for index in range(stored.count()):
+        expect(stored.nth(index)).to_be_hidden()
 
 
 def episode_index_path() -> str:

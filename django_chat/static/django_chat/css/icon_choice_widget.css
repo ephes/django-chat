@@ -1,5 +1,8 @@
 .icon-choice { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: .5rem; }
 
+/* The stored icon is set on save; editors choose it through the picker. */
+[data-contentpath="icon"]:has(.show-note-stored-icon) { display: none; }
+
 /* Auto tile and the "Pick Other Icon" summary share Wagtail's field metrics
    (min-height 2.625rem, radius .3125rem, field border/surface tokens) so they
    line up with the adjacent Wagtail choosers/inputs and are exactly equal height. */
@@ -16,6 +19,11 @@
 .icon-choice__label { white-space: nowrap; }
 
 .icon-choice__manual { flex: 1 1 auto; min-width: 0; }
+/* Wagtail's narrow layout: the unbreakable labels leave no room for both. */
+@media (max-width: 49.99rem) {
+  .icon-choice { flex-wrap: wrap; }
+  .icon-choice__manual { flex-basis: 100%; }
+}
 .icon-choice__manual-summary { user-select: none; list-style: none; }
 .icon-choice__manual-summary::-webkit-details-marker { display: none; }
 
