@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Relock django-cast on `develop` from `3134014e` to `66c36137`, with migrations
+  `cast.0099` to `cast.0107`. The player says that a file cannot be played
+  instead of loading forever, the transcript review asks before unsaved choices
+  are lost, and missing image renditions or an unreachable media storage no
+  longer answer with an error 500. To go back, run `manage.py migrate cast 0105`
+  with the new code first, then deploy the old one with `collectstatic --clear`.
 - Episode pages with comments no longer show two developer notes from the
   template to visitors.
 - Phone layout: the embedded player no longer cuts off the title, the remaining
