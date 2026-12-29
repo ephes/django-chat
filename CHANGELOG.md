@@ -29,6 +29,8 @@
 - `apply_django_chat_speakers --seed-guest-voice-reference` accepts passages an
   editor has set to *No name*; until now a jingle blocked the voice reference.
 - Update sqlparse to 0.6.1 (CVE-2026-112307).
+- The test for the feed's show artwork no longer fails when the whole suite runs;
+  an earlier test had left its feed in the cache.
 - The browser test for the transcript's loading state no longer fails now and
   then; it holds the response until it has seen the state.
 - The new-episode guide also finds episodes that were imported but have no

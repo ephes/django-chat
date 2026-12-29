@@ -602,7 +602,10 @@ all 213 episodes but had no `itunes:image`: the import had set only
 `Podcast.cover_image`, while the feed publishes `Podcast.itunes_artwork`. The
 import now fills both and the command fails without artwork. Staging needs one run
 of `import_django_chat_catalog --copy-cover-image` after the next deploy, and
-then this check again.
+then this check again. The site caches the feed for up to five minutes, so add a
+new throwaway query string to the candidate URL on every run
+(`"…/rss.xml?nocache=$(date +%s)"`); otherwise the
+check can still report the missing artwork.
 
 ### Phase 3: Build URL Compatibility Redirects
 

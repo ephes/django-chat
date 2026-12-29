@@ -7,6 +7,7 @@ from typing import Any, cast
 import pytest
 from cast.models import Audio, Episode, Podcast, Season
 from django.apps import apps
+from django.core.cache import cache
 from django.core.management import call_command
 from django.test import Client, override_settings
 from wagtail.images import get_image_model
@@ -691,6 +692,8 @@ def test_podcast_feed_has_artwork_after_the_cover_import(tmp_path: Path, client:
         Podcast.objects.filter(pk=podcast.pk).update(itunes_artwork=None)
         import_django_chat_sample(cover_image_downloader=image_downloader)
         import_django_chat_sample(cover_image_downloader=image_downloader)
+        # The feed is cached for five minutes; an earlier test may have filled it.
+        cache.clear()
         response = client.get("/episodes/feed/podcast/mp3/rss.xml")
 
     podcast.refresh_from_db()
