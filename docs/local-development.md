@@ -749,8 +749,13 @@ fixture. Both feeds are fetched through the import SSRF guard (`safe_urlopen` â€
 scheme check, connect-time IP pinning, redirect re-validation):
 
 ```sh
-just compare-live-feed --candidate-url https://djangochat.staging.django-cast.com/episodes/feed/podcast/mp3/rss.xml
+just staging-manage compare_django_chat_live_feed --candidate-url https://djangochat.staging.django-cast.com/episodes/feed/podcast/mp3/rss.xml
 ```
+
+The enclosure lengths are checked against the file sizes in the database the
+command runs against, so run it on the site that serves the candidate feed.
+`just compare-live-feed` runs it against the local database; that compares
+everything else but fails for lack of sizes.
 
 `--source-url` defaults to the live Simplecast feed
 (`https://feeds.simplecast.com/WpQaX_cs`) and `--timeout` to 30 seconds. The
@@ -763,6 +768,9 @@ differ after whitespace normalization, and a candidate without show artwork
 source-reported-vs-copied byte lengths, and duration formatting that parses to
 the same seconds stay warnings. As with the smoke check, enclosure-length truth
 is the copied object size in `EpisodeAudioImportMetadata.copied_byte_size`.
+
+Here a missing copied size fails, because the length is then unchecked, and so
+does a length that is missing or not positive.
 
 A real green run depends on the candidate catalog first being re-imported to the
 current live item count; see

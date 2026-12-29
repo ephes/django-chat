@@ -404,6 +404,44 @@ def test_strict_parity_fails_on_copied_length_mismatch() -> None:
     assert "generated=999" in text
 
 
+def _one_enclosure(length: int | None) -> tuple[bytes, bytes]:
+    url = "https://src/a.mp3"
+    source = _source_item(
+        guid=GUID_LATEST, title="Latest", enclosure_url=url, enclosure_length=1234
+    )
+    candidate = _generated_item(
+        guid=GUID_LATEST, title="Latest", enclosure_url=url, enclosure_length=length
+    )
+    return _source_feed([source]), _generated_feed([candidate])
+
+
+def test_strict_parity_fails_without_a_copied_size() -> None:
+    source, candidate = _one_enclosure(1234)
+
+    result = _compare(source, candidate, {})
+
+    text = _failure_text(result)
+    assert "No copied file size for 1 episode(s)" in text
+    assert GUID_LATEST in text
+    assert result.warnings == ()
+    # The local smoke check still only warns.
+    smoke = compare_source_to_generated_feed(
+        parse_rss_feed(source),
+        parse_generated_podcast_feed(candidate),
+        generated_feed_path=CANDIDATE_URL,
+        copied_byte_sizes_by_guid={},
+    )
+    assert smoke.passed is True
+    assert "could not be checked against copied bytes" in _warning_text(smoke)
+
+
+@pytest.mark.parametrize("length", [0, None, -1])
+def test_strict_parity_fails_without_a_positive_length(length: int | None) -> None:
+    result = _compare(*_one_enclosure(length), {})
+
+    assert "enclosure length is not a positive number" in _failure_text(result)
+
+
 def test_strict_parity_warns_on_moved_enclosure_url() -> None:
     source = _source_feed(
         [

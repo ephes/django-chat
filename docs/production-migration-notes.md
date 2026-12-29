@@ -160,7 +160,8 @@ Run this only after hosts approve a production migration:
 - copy production media to the final Django Chat media backend
 - confirm the production app serves the final feed at the canonical route
 - run strict live feed parity against the app-served production feed URL with
-  `just compare-live-feed --candidate-url <production-feed-url>` (and
+  `compare_django_chat_live_feed --candidate-url <production-feed-url>` on the
+  production host, whose database has the copied file sizes (and
   `just compare-feed` for the fixture-backed smoke check)
 - measure the catalog with `measure_django_chat_catalog --host=<production-host>`
 - smoke-test `/`, `/episodes/`, `/episodes/feed/`, a representative episode

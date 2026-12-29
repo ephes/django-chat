@@ -186,8 +186,10 @@ def compare_source_to_generated_feed(
     candidate fails (with a pointed failure when the latest source episode is
     the one missing), and title comparison normalizes whitespace so
     whitespace-only differences pass while real differences still fail. A
-    candidate without show artwork fails too when the source has one. The flag
-    defaults off so existing callers keep exact-title semantics unchanged.
+    candidate without show artwork fails too when the source has one, and so
+    does an enclosure without a positive length or without a recorded copied
+    size to check it against. The flag defaults off so existing callers keep
+    exact-title semantics unchanged and only warn about a missing copied size.
     """
 
     messages: list[FeedSmokeMessage] = []
@@ -253,6 +255,7 @@ def compare_source_to_generated_feed(
 
     source_byte_warnings: list[str] = []
     url_warnings: list[str] = []
+    unchecked_lengths: list[str] = []
 
     copied_sizes = (
         _copied_byte_sizes_by_guid()
@@ -300,8 +303,19 @@ def compare_source_to_generated_feed(
             copied_byte_size=copied_sizes.get(source_item.guid),
             source_byte_warnings=source_byte_warnings,
             url_warnings=url_warnings,
+            unchecked_lengths=unchecked_lengths if strict_live_parity else None,
         )
 
+    if unchecked_lengths:
+        messages.append(
+            FeedSmokeMessage(
+                "failure",
+                f"No copied file size for {len(unchecked_lengths)} episode(s) in this database, so "
+                "their enclosure lengths are unchecked. Run this command on the candidate site, "
+                "where the audio was imported. "
+                f"First without a size: {unchecked_lengths[0]}.",
+            )
+        )
     if url_warnings:
         messages.append(
             FeedSmokeMessage(
@@ -449,7 +463,9 @@ def _compare_enclosure(
     copied_byte_size: int | None,
     source_byte_warnings: list[str],
     url_warnings: list[str],
+    unchecked_lengths: list[str] | None,
 ) -> None:
+    """Compare one enclosure; ``unchecked_lengths`` is given in strict mode only."""
     source_enclosure = source_item.enclosure
     generated_enclosure = generated_item.enclosure
     item_label = f"{source_item.guid} ({source_item.title})"
@@ -483,7 +499,17 @@ def _compare_enclosure(
     elif generated_enclosure.url != source_enclosure.url:
         url_warnings.append(f"{source_item.guid}: generated={generated_enclosure.url}")
 
-    if copied_byte_size is None:
+    if unchecked_lengths is not None and (generated_enclosure.length or 0) <= 0:
+        messages.append(
+            FeedSmokeMessage(
+                "failure",
+                f"{item_label} enclosure length is not a positive number: "
+                f"{generated_enclosure.length!r}.",
+            )
+        )
+    if copied_byte_size is None and unchecked_lengths is not None:
+        unchecked_lengths.append(item_label)
+    elif copied_byte_size is None:
         messages.append(
             FeedSmokeMessage(
                 "warning",

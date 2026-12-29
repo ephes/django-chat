@@ -135,8 +135,12 @@ the import SSRF guard; the command exits non-zero on any subscriber-affecting
 regression:
 
 ```sh
-just compare-live-feed --candidate-url https://djangochat.staging.django-cast.com/episodes/feed/podcast/mp3/rss.xml
+just staging-manage compare_django_chat_live_feed --candidate-url https://djangochat.staging.django-cast.com/episodes/feed/podcast/mp3/rss.xml
 ```
+
+It runs on the site that serves the candidate feed, because it checks the
+enclosure lengths against the file sizes recorded there. `just compare-live-feed`
+runs the same check against the local database.
 
 Measure generated feed timing/item count and episode-list timing/query count
 after importing data:

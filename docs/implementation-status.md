@@ -513,7 +513,7 @@ growth.
    decide whether editors need a pre-publish suggested-number display in
    addition to publish-time assignment.
 5. **Live feed parity checker — implemented.** `compare_django_chat_live_feed`
-   (`just compare-live-feed --candidate-url <url>`; `--source-url` defaults to
+   (run on the candidate site with `--candidate-url <url>`; `--source-url` defaults to
    the live Simplecast feed `https://feeds.simplecast.com/WpQaX_cs`) fetches both
    feeds through the import SSRF guard (`safe_urlopen`) and runs the shared feed
    comparator (`compare_source_to_generated_feed(..., strict_live_parity=True)`)
@@ -522,7 +522,8 @@ growth.
    item-count, any
    missing source GUID, any extra/unknown candidate GUID, GUID order,
    publication-instant, title (after whitespace normalization), enclosure type,
-   latest-source-episode-missing, and generated-vs-copied byte-size regressions;
+   latest-source-episode-missing, and generated-vs-copied byte-size regressions,
+   and on a missing or non-positive length or a missing copied size;
    moved enclosure URLs, source-reported-vs-copied byte length, and equivalent
    duration formatting stay warnings. Byte-size truth is the copied object size
    (`EpisodeAudioImportMetadata.copied_byte_size`), not the RSS-reported length.
@@ -534,9 +535,8 @@ growth.
    2026-05-13 202-vs-204 gap is closed. The enclosure byte-size gate is validated
    205/205 too, two ways: a CDN HEAD sweep (feed `length` vs the real object) and
    a read-only on-staging DB check (feed `length` vs recorded `copied_byte_size`).
-   Remaining: the command is committed but not yet deployed to staging (deploy so
-   operators can run `just compare-live-feed` there), and at cutover point the
-   checker at the production `djangochat.com` feed URL.
+   Remaining: at cutover, run the checker on the production host against the
+   production `djangochat.com` feed URL.
 6. **Performance optimization backlog.** Continue tracking concrete Lighthouse
    and browser-network follow-ups in
    [`docs/lighthouse-performance.md#performance-optimization-backlog`](lighthouse-performance.md#performance-optimization-backlog).

@@ -558,7 +558,9 @@ Hard failures:
 - common title differs after agreed normalization
 - publication instant differs
 - enclosure type is missing or unexpected
-- generated enclosure length differs from actual copied object size
+- generated enclosure length differs from actual copied object size, is missing or
+  is not positive
+- no copied object size is recorded for an episode, so its length is unchecked
 - latest source episode is missing from candidate feed
 - candidate feed has no show artwork (`itunes:image`) although the source has
 
@@ -571,17 +573,18 @@ Warnings or explicit approvals:
 - show-level metadata differs by host decision
 
 These gates are implemented by the `compare_django_chat_live_feed` management
-command (`just compare-live-feed --candidate-url <url>`; `--source-url` defaults
-to the live Simplecast feed, `--timeout` to 30s). It fetches both feeds through
-the import SSRF guard (`safe_urlopen` — scheme check, connect-time IP pinning,
+command (`--candidate-url <url>`; `--source-url` defaults to the live Simplecast
+feed, `--timeout` to 30s). It fetches both feeds through the import SSRF guard (`safe_urlopen` — scheme check, connect-time IP pinning,
 redirect re-validation), parses the live Simplecast RSS and the candidate feed,
 and runs the shared feed comparator
 (`compare_source_to_generated_feed(..., strict_live_parity=True)`). It enforces
 every hard failure above and keeps every approved difference a warning. The
 candidate enclosure byte-size truth is the copied object size recorded in the
 local import DB (`EpisodeAudioImportMetadata.copied_byte_size`), not the
-source-reported RSS length. The command prints a PASS/FAIL report and exits
-non-zero on any failure, so it can gate the Phase 4 dry run and the Phase 5
+source-reported RSS length, so the command has to run on the candidate site
+(`just staging-manage compare_django_chat_live_feed --candidate-url <url>` for
+staging); elsewhere it fails for lack of sizes. The command prints a PASS/FAIL
+report and exits non-zero on any failure, so it can gate the Phase 4 dry run and the Phase 5
 cutover. Because the candidate URL is operator-supplied, the same command
 validates the staging feed route now and the production `djangochat.com` feed
 URL at cutover. Covered by
@@ -732,15 +735,13 @@ Long term:
   account retirement. This is now the primary migration lever, not a fallback,
   so missing access blocks the whole cutover.
 - Strict live feed parity tooling is implemented: `compare_django_chat_live_feed`
-  (`just compare-live-feed --candidate-url <url>`) compares the live Simplecast
-  feed to a specified candidate feed URL through the SSRF guard and enforces the
-  Phase 2 hard-failure/warning rules. It can point at any candidate URL — the
+  compares the live Simplecast feed to a specified candidate feed URL through the
+  SSRF guard and enforces the Phase 2 hard-failure/warning rules. It can point at any candidate URL — the
   staging feed route now, the production `djangochat.com` feed URL at cutover. A
   2026-06-20 run against the staging feed passed every structural gate
   (205 = 205, only approved warnings), and the enclosure byte sizes were
   confirmed 205/205 against both the actual CDN objects and staging's import DB.
-  Note: the command is committed but not yet deployed to staging — deploy this
-  slice so operators can run `just compare-live-feed` there directly.
+  Run it on the candidate site (Phase 2).
 - Add production configuration for `itunes:new-feed-url` and test that staging
   cannot accidentally point at production.
 - After deploying the upstream podcast metadata adoption, re-run feed parity

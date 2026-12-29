@@ -10,6 +10,10 @@
 - Audio copies refuse a text response such as an HTML error page, also when it
   came with status 200, and fetch such a file again if an earlier import stored
   it with a text content type. Until now it was published as an MP3.
+- `compare_django_chat_live_feed` fails when an enclosure has no positive length
+  or no copied file size is recorded for it; until now it passed with a warning.
+  Run it on the site that serves the candidate feed
+  (`just staging-manage compare_django_chat_live_feed --candidate-url …`).
 - Relock django-cast on `develop` from `66c36137` to `6546bb1e`, without a
   migration. The confirmation before an audio is deleted also names the
   episodes whose unpublished changes use it, and long file names in the lists of

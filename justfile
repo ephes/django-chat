@@ -54,8 +54,9 @@ manage *ARGS:
 compare-feed *ARGS:
     uv run python manage.py compare_django_chat_sample_feed {{ARGS}}
 
-# Strict live feed parity: compare the live Simplecast feed against a candidate
-# self-hosted feed URL. Example: just compare-live-feed --candidate-url https://…/rss.xml
+# It fails without the copied file sizes of the candidate site; run it there with
+# just staging-manage compare_django_chat_live_feed --candidate-url https://…/rss.xml
+# Strict live feed parity: live Simplecast feed against a self-hosted candidate.
 compare-live-feed *ARGS:
     uv run python manage.py compare_django_chat_live_feed {{ARGS}}
 
