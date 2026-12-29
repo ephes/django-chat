@@ -88,8 +88,10 @@
           {% render_comment_list for page %}
           {% render_comment_form for page %}
         </section>
-        {# Styled confirmation for the JS-only author delete flow; comment-enhance.js
-           shows it in place of the bundled script's native window.confirm(). #}
+        {% comment %}
+          Styled confirmation for the JS-only author delete flow; comment-enhance.js
+          shows it in place of the bundled script's native window.confirm().
+        {% endcomment %}
         <dialog class="comment-confirm" id="comment-delete-dialog" aria-labelledby="comment-delete-title">
           <div class="comment-confirm-inner stack">
             <h2 class="comment-confirm-title" id="comment-delete-title">Delete comment?</h2>
@@ -107,16 +109,18 @@
 
 {% block javascript %}
   {{ block.super }}
-  <script defer src="{% static 'django_chat/js/share-modal.js' %}?v=share-2"></script>
+  <script defer src="{% static 'django_chat/js/share-modal.js' %}?v=share-3"></script>
   <script defer src="{% static 'django_chat/js/embed-modal.js' %}?v=embed-2"></script>
   {% if episode.podcast_audio and episode.podcast_audio.mp3 %}
     {# django-cast ships the custom player; include it with app="cast". #}
     {% vite_asset 'src/audio/custom-player.ts' app="cast" %}
   {% endif %}
   {% if comments_are_enabled %}
-    {# Pure progressive enhancement: inline AJAX post/reply/preview. The form
-       still works as a normal POST when this script does not load. #}
-    <script defer src="{% static 'django_chat/js/comment-enhance.js' %}?v=comment-4"></script>
+    {% comment %}
+      Pure progressive enhancement: inline AJAX post/reply/preview. The form
+      still works as a normal POST when this script does not load.
+    {% endcomment %}
+    <script defer src="{% static 'django_chat/js/comment-enhance.js' %}?v=comment-5"></script>
     <script defer src="{% static 'fluent_comments/js/ajaxcomments.js' %}"></script>
   {% endif %}
 {% endblock javascript %}

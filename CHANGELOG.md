@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Episode pages with comments no longer show two developer notes from the
+  template to visitors.
+- Comment form: screen readers read the error message together with its field,
+  and a failed request is explained in the form instead of an "Internal CMS
+  error" alert.
 - The podcast feed gets its show artwork (`itunes:image`), which podcast
   directories require. `--copy-cover-image` had set only the page's cover, not
   the artwork the feed publishes; it now fills whichever is missing. Run

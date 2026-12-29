@@ -100,6 +100,8 @@
   };
 
   const clearError = (field) => {
+    field.removeAttribute("aria-invalid");
+    field.removeAttribute("aria-describedby");
     const next = field.nextElementSibling;
     if (next && next.classList.contains("js-errors")) next.remove();
   };
@@ -108,9 +110,29 @@
     clearError(field);
     const span = document.createElement("span");
     span.className = "js-errors";
+    span.id = `${field.id}-error`;
     span.textContent = messageFor(field);
     field.insertAdjacentElement("afterend", span);
+    // Screen readers read the message together with the focused field.
+    field.setAttribute("aria-invalid", "true");
+    field.setAttribute("aria-describedby", span.id);
   };
+
+  // When the request itself fails, ajaxcomments.js would alert "Internal CMS
+  // error". Cancel that and say in the form what happened to the text.
+  const clearFailure = (form) => form.querySelector(".comment-failure")?.remove();
+
+  window.addEventListener("cast:comments:error", (event) => {
+    const form = event.detail?.form;
+    if (!(form instanceof HTMLFormElement)) return;
+    event.preventDefault();
+    clearFailure(form);
+    const message = document.createElement("p");
+    message.className = "js-errors comment-failure";
+    message.setAttribute("role", "alert");
+    message.textContent = "Your comment could not be sent. Your text is still here, please try again.";
+    form.append(message);
+  });
 
   const validatableFields = (form) =>
     Array.from(form.elements).filter((el) => el.willValidate && el.type !== "hidden");
@@ -127,6 +149,7 @@
 
       // Refresh messages on the fields the user already corrected too.
       fields.forEach(clearError);
+      clearFailure(form);
 
       if (invalid.length) {
         // Stop ajaxcomments.js (also a capture-phase listener, registered

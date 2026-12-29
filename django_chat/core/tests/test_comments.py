@@ -119,6 +119,8 @@ def test_comments_section_renders_django_chat_markup_when_enabled(client: Client
     # Bootstrap/crispy markup is gone (proves the override replaced the default)
     assert "form-horizontal" not in content
     assert "col-sm-" not in content
+    # Django reads `{# #}` on one line only; a longer one ends up on the page.
+    assert "{#" not in content
 
 
 def test_comment_posted_page_uses_site_shell() -> None:

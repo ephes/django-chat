@@ -14,6 +14,18 @@ from django.urls import reverse
 from django_chat.imports.import_sample import import_django_chat_sample
 
 
+def test_templates_have_no_multi_line_short_comments() -> None:
+    # Django reads `{# #}` on one line only. Anything longer is shown to visitors.
+    templates = Path(settings.ROOT_DIR) / "django_chat" / "templates"
+    leaking = [
+        f"{path.relative_to(templates)}:{number}"
+        for path in templates.rglob("*.html")
+        for number, line in enumerate(path.read_text().splitlines(), start=1)
+        if line.count("{#") != line.count("#}")
+    ]
+    assert leaking == []
+
+
 @pytest.mark.django_db
 def test_episode_index_emits_favicon_links(client: Client) -> None:
     import_django_chat_sample()

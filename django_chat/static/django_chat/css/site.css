@@ -5171,6 +5171,9 @@ body:has(.share-modal:not([open]):target) {
   .comment-moderated-flag { color: var(--dc-error); font-variant: small-caps; }
   .comment-reply-link { margin-left: auto; color: var(--dc-django-aaa); }
 
+  /* `anywhere` also shrinks the min-content width: one long URL must not widen
+     the grid column and push the whole page past a phone's right edge. */
+  .comment { overflow-wrap: anywhere; }
   .comment-text { color: var(--dc-ink); }
   .comment-text > :first-child { margin-top: 0; }
   .comment-text > :last-child { margin-bottom: 0; }

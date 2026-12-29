@@ -6,13 +6,17 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+import django_comments
 import pytest
 from cast.models import Audio, Episode
 from django.apps import apps
+from django.contrib.contenttypes.models import ContentType
+from django.contrib.sites.models import Site
 from django.core.files.base import ContentFile
 from django.test import override_settings
 from django.urls import reverse
-from playwright.sync_api import Locator, Page, expect, sync_playwright
+from django.utils import timezone
+from playwright.sync_api import Dialog, Locator, Page, expect, sync_playwright
 
 from django_chat.imports.import_sample import DownloadedAudio, import_django_chat_sample
 
@@ -106,7 +110,10 @@ def _is_media_load_error(text: str) -> bool:
     )
 
 
-def _playwright_page(ignore_media_errors: bool = False) -> Iterator[Page]:
+def _playwright_page(
+    ignore_media_errors: bool = False,
+    ignored_console_errors: tuple[str, ...] = (),
+) -> Iterator[Page]:
     """Create a Playwright page for fixtures with different Django data setup."""
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
@@ -119,6 +126,7 @@ def _playwright_page(ignore_media_errors: bool = False) -> Iterator[Page]:
                 errors.append(message.text)
                 if message.type == "error"
                 and not (ignore_media_errors and _is_media_load_error(message.text))
+                and not any(token in message.text for token in ignored_console_errors)
                 else None
             ),
         )
@@ -797,6 +805,129 @@ def test_comment_author_can_edit_and_delete_own_comment(
     expect(page.locator(".comment", has_text="My revised take on this episode.")).to_have_count(0)
 
 
+_LONG_URL = "https://example.com/" + "averylongpathsegmentwithoutanybreak" * 6
+
+
+def _elements_beyond_viewport(page: Page, selector: str) -> list[str]:
+    """Visible matches that leave the viewport sideways.
+
+    The page clips horizontal overflow, so ``scrollWidth`` would not show it.
+    """
+    return page.locator(selector).evaluate_all(
+        """elements => elements
+            .filter((element) => element.getClientRects().length > 0)
+            .filter((element) => {
+                const range = document.createRange();
+                range.selectNodeContents(element);
+                return [element, range].some((box) => {
+                    const rect = box.getBoundingClientRect();
+                    return rect.left < -1 || rect.right > window.innerWidth + 1;
+                });
+            })
+            .map((element) => `${element.tagName}.${element.className}`)"""
+    )
+
+
+@pytest.fixture
+def page_with_long_url_comment(comments_enabled_site: None) -> Iterator[Page]:
+    episode = Episode.objects.get(slug="django-tasks-jake-howard")
+    django_comments.get_model().objects.create(
+        content_type=ContentType.objects.get_for_model(episode),
+        object_pk=str(episode.pk),
+        site=Site.objects.get_current(),
+        user_name="Commenter",
+        user_email="commenter@example.com",
+        comment=f"See {_LONG_URL}",
+        submit_date=timezone.now(),
+        is_public=True,
+    )
+    yield from _playwright_page()
+
+
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
+@override_settings(CAST_COMMENTS_ENABLED=True)
+def test_long_url_in_comment_keeps_phone_layout_usable(
+    live_server: Any,
+    page_with_long_url_comment: Page,
+) -> None:
+    page = page_with_long_url_comment
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto(f"{live_server.url}{episode_detail_path('django-tasks-jake-howard')}")
+
+    expect(page.locator(".comment-reply-link")).to_be_visible()
+    form_controls = ".js-comments-form textarea, .js-comments-form button"
+    assert (
+        _elements_beyond_viewport(page, f".comment-text, .comment-reply-link, {form_controls}")
+        == []
+    )
+
+
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
+@override_settings(CAST_COMMENTS_ENABLED=True)
+def test_comment_validation_messages_are_linked_to_their_fields(
+    live_server: Any,
+    page_with_comments: Page,
+) -> None:
+    page = page_with_comments
+    page.goto(f"{live_server.url}{episode_detail_path('django-tasks-jake-howard')}")
+    page.get_by_role("button", name="Post comment").click()
+
+    name = page.locator("input[name='name']")
+    expect(name).to_have_attribute("aria-invalid", "true")
+    message_id = name.get_attribute("aria-describedby")
+    assert message_id
+    expect(page.locator(f"[id='{message_id}']")).not_to_be_empty()
+
+    # A corrected field loses both the message and the link to it.
+    name.fill("Ada")
+    page.get_by_role("button", name="Post comment").click()
+    expect(name).not_to_have_attribute("aria-invalid", "true")
+    assert name.get_attribute("aria-describedby") is None
+
+
+@pytest.fixture
+def page_with_failing_comment_request(comments_enabled_site: None) -> Iterator[Page]:
+    # Chromium logs the failed request, ajaxcomments.js the unparsable answer.
+    yield from _playwright_page(ignored_console_errors=("Failed to load resource", "SyntaxError"))
+
+
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
+@override_settings(CAST_COMMENTS_ENABLED=True)
+def test_failed_comment_request_is_explained_in_the_form(
+    live_server: Any,
+    page_with_failing_comment_request: Page,
+) -> None:
+    page = page_with_failing_comment_request
+    native_dialogs: list[str] = []
+
+    def dismiss(dialog: Dialog) -> None:
+        native_dialogs.append(dialog.message)
+        dialog.dismiss()
+
+    page.on("dialog", dismiss)
+    page.route(
+        "**/comments/post/ajax/",
+        lambda route: route.fulfill(status=500, content_type="text/html", body="broken"),
+    )
+    page.goto(f"{live_server.url}{episode_detail_path('django-tasks-jake-howard')}")
+    text = page.locator("textarea[name='comment']")
+    text.fill("Do not lose me.")
+    page.locator("input[name='name']").fill("Ada")
+    page.locator("input[name='email']").fill("ada@example.com")
+    page.get_by_role("button", name="Post comment").click()
+
+    failure = page.locator(".js-comments-form [role='alert']")
+    expect(failure).to_contain_text("could not be sent")
+    expect(text).to_have_value("Do not lose me.")
+    assert native_dialogs == []
+
+    # The next attempt that works takes the message away.
+    page.unroute("**/comments/post/ajax/")
+    page.get_by_role("button", name="Post comment").click()
+    expect(page.locator(".comment", has_text="Do not lose me.")).to_be_visible()
+    expect(failure).to_have_count(0)
+
+
 def episode_index_path() -> str:
     return reverse("django_chat_episode_index")
 
@@ -855,10 +986,12 @@ _DIARIZED_SEGMENTS = (
 )
 
 
-def _create_diarized_transcript(audio: Audio) -> Any:
+def _create_diarized_transcript(
+    audio: Audio, segments: tuple[tuple[str, str], ...] = _DIARIZED_SEGMENTS
+) -> Any:
     transcript_model = apps.get_model("cast", "Transcript")
     transcript = transcript_model.objects.create(audio=audio)
-    segments = [
+    cues = [
         {
             "start": _podlove_time(index * 2_000),
             "start_ms": index * 2_000,
@@ -868,7 +1001,7 @@ def _create_diarized_transcript(audio: Audio) -> Any:
             "voice": speaker,
             "text": text,
         }
-        for index, (speaker, text) in enumerate(_DIARIZED_SEGMENTS)
+        for index, (speaker, text) in enumerate(segments)
     ]
-    transcript.podlove.save("podlove.json", ContentFile(json.dumps({"transcripts": segments})))
+    transcript.podlove.save("podlove.json", ContentFile(json.dumps({"transcripts": cues})))
     return transcript
