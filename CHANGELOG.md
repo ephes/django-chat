@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Relock django-cast on `develop` from `66c36137` to `6546bb1e`, without a
+  migration. The confirmation before an audio is deleted also names the
+  episodes whose unpublished changes use it, and long file names in the lists of
+  audio and video wrap.
+  The player tells a broken connection from the end of an episode in Safari: it
+  says so, keeps the position and goes on from there.
 - The first steps work without access to our staging secrets. README and
   `docs/local-development.md` start with a clone and end at a running site
   (`just runserver-local-media`); until now they ended at `just dev`, which stops
