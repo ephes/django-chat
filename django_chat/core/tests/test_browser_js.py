@@ -671,28 +671,59 @@ def test_closed_hero_separator_hands_off_when_content_taller_than_cover(
     assert geometry["heroBorderStyle"] == "solid"
 
 
+# Steps the CSS transitions of the fold frame by frame instead of recording them
+# in real time, so the result does not depend on how busy the machine is.
 HERO_CLOSE_STABILITY_SCRIPT = """
 async () => {
+  const FRAME_MS = 1000 / 60;
+  const MAX_FRAMES = 300;
   const hero = document.querySelector('.episode-hero');
   const toggle = document.querySelector('.cast-panel__toggle');
-  const states = new Set();
-  const t0 = performance.now();
-  toggle.click();  // fold the open transcript back in
   const below = document.querySelector('.episode-contributors')
     || document.querySelector('.show-notes-title');
+  const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  const transitions = () => document.getAnimations()
+    .filter((animation) => animation instanceof CSSTransition);
+
+  // Plays all transitions to their end, then watches ten more frames.
+  const play = async (record) => {
+    const startedAt = new Map();
+    let quietFrames = 0;
+    for (let frame = 0; quietFrames < 10; frame++) {
+      if (frame > MAX_FRAMES) throw new Error('transitions did not end');
+      const time = frame * FRAME_MS;
+      const running = transitions();
+      for (const transition of running) {
+        if (!startedAt.has(transition)) {
+          startedAt.set(transition, time);
+          transition.pause();
+        }
+        const elapsed = time - startedAt.get(transition);
+        if (elapsed < transition.effect.getComputedTiming().endTime) {
+          transition.currentTime = elapsed;
+        } else {
+          transition.finish();
+        }
+      }
+      quietFrames = running.length ? 0 : quietFrames + 1;
+      await nextFrame();
+      record(time);
+    }
+  };
+
+  await play(() => {});  // let the open spring settle
+  const openTop = below.getBoundingClientRect().top;
+
+  const states = new Set();
   const frames = [];
-  await new Promise((resolve) => {
-    const tick = () => {
-      states.add(JSON.stringify({
-        attr: hero.hasAttribute('data-hero-overflow'),
-        minH: getComputedStyle(hero.querySelector('.episode-hero-content')).minHeight,
-        padB: getComputedStyle(hero).paddingBottom,
-      }));
-      frames.push({t: performance.now() - t0, y: below.getBoundingClientRect().top});
-      if (performance.now() - t0 < 1200) requestAnimationFrame(tick);
-      else resolve();
-    };
-    requestAnimationFrame(tick);
+  toggle.click();  // fold the open transcript back in
+  await play((time) => {
+    states.add(JSON.stringify({
+      attr: hero.hasAttribute('data-hero-overflow'),
+      minH: getComputedStyle(hero.querySelector('.episode-hero-content')).minHeight,
+      padB: getComputedStyle(hero).paddingBottom,
+    }));
+    frames.push({t: time, y: below.getBoundingClientRect().top});
   });
   // Stall-then-snap detector: once the fold's spring has decayed below
   // 0.3px/frame, the page content below the hero must not move again.
@@ -705,7 +736,12 @@ async () => {
     if (!stalled && frames[i].t > 150 && dy < 0.3) stalled = true;
     else if (stalled) snapAfterStall = Math.max(snapAfterStall, dy);
   }
-  return {styleStates: [...states], snapAfterStall};
+  return {
+    styleStates: [...states],
+    snapAfterStall,
+    foldedBy: openTop - frames.at(-1).y,
+    animatedFrames: frames.length - 10,
+  };
 }
 """
 
@@ -728,9 +764,11 @@ def test_hero_styles_do_not_flip_while_transcript_folds_in(
     page.goto(f"{live_server.url}{episode_detail_path('django-tasks-jake-howard')}")
     page.locator(".cast-panel__toggle", has_text="Transcript").click()
     page.wait_for_selector(".cast-transcript__cue")
-    page.wait_for_timeout(900)  # open spring settles
 
     result = page.evaluate(HERO_CLOSE_STABILITY_SCRIPT)
+    # The fold ran and was watched while it moved.
+    assert result["foldedBy"] > 50
+    assert result["animatedFrames"] > 10
     states = result["styleStates"]
     assert len(states) == 1, f"hero separator styles changed mid-close: {states}"
     # The page below the hero must come to rest with the spring — no late

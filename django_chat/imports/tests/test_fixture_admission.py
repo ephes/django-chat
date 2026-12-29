@@ -1,3 +1,5 @@
+import os
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -30,29 +32,24 @@ def test_fixture_actual_bytes_are_bounded(tmp_path: Path, monkeypatch: Any) -> N
 
 def test_fixture_special_file_refuses_without_blocking(tmp_path: Path) -> None:
     # A directory reproduces non-regular admission without hanging the old
-    # unbounded reader. The FIFO subprocess regression below has a hard timeout.
+    # unbounded reader. The FIFO regression below releases a reader that blocks.
     (tmp_path / "source.json").mkdir()
     with pytest.raises(ValueError, match="Fixture"):
         importer._read_json(tmp_path, "source.json")
 
 
-def test_fixture_fifo_refuses_promptly(tmp_path: Path) -> None:
-    import os
-    import subprocess
-    import sys
-
-    os.mkfifo(tmp_path / "rss_feed.xml")
-    code = """import django; django.setup()
-from django_chat.imports.import_sample import load_sample_source_data
-import sys
-try:
-    load_sample_source_data(sys.argv[1])
-except ValueError:
-    sys.exit(0)
-sys.exit(1)
-"""
-    result = subprocess.run([sys.executable, "-c", code, str(tmp_path)], timeout=5, check=False)
-    assert result.returncode == 0
+def test_fixture_fifo_refuses_without_waiting_for_a_writer(tmp_path: Path) -> None:
+    fifo = tmp_path / "rss_feed.xml"
+    os.mkfifo(fifo)
+    with ThreadPoolExecutor(max_workers=1) as reader:
+        refusal = reader.submit(importer.load_sample_source_data, tmp_path)
+        try:
+            # The time limit covers only the refusal, which waits for nothing.
+            with pytest.raises(ValueError, match="Fixture"):
+                refusal.result(timeout=5)
+        finally:
+            # A reader that did block sees the end of the file and lets go.
+            os.close(os.open(fifo, os.O_RDWR | os.O_NONBLOCK))
 
 
 def test_fixture_exact_byte_and_depth_limits_and_quoted_punctuation(

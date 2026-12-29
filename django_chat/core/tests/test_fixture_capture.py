@@ -4,7 +4,6 @@ import io
 import json
 import socket
 import threading
-import time
 from http.client import HTTPResponse
 from pathlib import Path
 from typing import Any
@@ -276,15 +275,15 @@ def test_chunked_framing_stall_is_interrupted_by_deadline(monkeypatch: pytest.Mo
     # No public network: send an incomplete chunk header through a socket pair.
     reader, writer = socket.socketpair()
     with reader, writer:
-        reader.settimeout(3)
+        reader.settimeout(30)
         writer.sendall(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n000")
         response = HTTPResponse(reader)
         response.begin()
         monkeypatch.setattr(capture, "safe_urlopen", lambda *a, **kw: response)
-        started = time.monotonic()
-        with pytest.raises(CommandError, match="transfer deadline"):
+        with pytest.raises(CommandError, match="transfer deadline") as error:
             capture.Command()._fetch_text(URL, timeout=0.1)
-        assert time.monotonic() - started < 2
+        # The watchdog ended the read, not the socket's own timeout.
+        assert not isinstance(error.value.__cause__, TimeoutError)
         assert response.isclosed()
 
 

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import io
 import socket
-import time
 from http.client import HTTPResponse
 from pathlib import Path
 
@@ -14,6 +13,8 @@ from django_chat.imports import staging_transcripts as staging
 from django_chat.imports import transfer_limits as limits
 
 URL = "https://media.example.test/synthetic"
+# Never reached in real time, so a busy machine cannot end a transfer early.
+LONG_TIMEOUT = 3600
 
 
 class Response(io.BytesIO):
@@ -38,11 +39,11 @@ def fake_socket(monkeypatch):
 
 def fetch(kind: str, tmp_path: Path):
     if kind == "catalog-text":
-        return catalog.default_fetch_text(URL, 1)
+        return catalog.default_fetch_text(URL, LONG_TIMEOUT)
     if kind == "staging-text":
-        return staging.default_fetch_text(URL, 1)
+        return staging.default_fetch_text(URL, LONG_TIMEOUT)
     if kind == "catalog-image":
-        return catalog.live_cover_image_downloader(1)(URL)
+        return catalog.live_cover_image_downloader(LONG_TIMEOUT)(URL)
     if kind == "sample-image":
         return sample.default_download_image(URL)
     if kind == "sample-audio":
@@ -99,15 +100,15 @@ def test_default_fetchers_bound_and_close(kind, mode, tmp_path, monkeypatch, fak
 def test_stalled_chunk_framing_is_interrupted(monkeypatch):
     reader, writer = socket.socketpair()
     with reader, writer:
-        reader.settimeout(3)
+        reader.settimeout(30)
         writer.sendall(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n000")
         response = HTTPResponse(reader)
         response.begin()
         monkeypatch.setattr(catalog, "safe_urlopen", lambda *a, **kw: response)
-        started = time.monotonic()
-        with pytest.raises(ValueError, match="transfer deadline"):
+        with pytest.raises(ValueError, match="transfer deadline") as error:
             catalog.default_fetch_text(URL, 0.05)
-        assert time.monotonic() - started < 2
+        # The watchdog ended the read, not the socket's own timeout.
+        assert not isinstance(error.value.__cause__, TimeoutError)
         assert response.isclosed()
 
 
