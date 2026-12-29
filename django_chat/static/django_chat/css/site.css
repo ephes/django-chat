@@ -277,6 +277,15 @@ cast-audio-player .cast-player__transport {
   padding-left: 0;
 }
 
+/* At 320px the upstream spacing pushes the last control off the screen.
+   !important for the same reason as above. */
+@media (max-width: 22.4375rem) {
+  cast-audio-player .cast-player__transport {
+    gap: 0.4rem !important;
+    padding-right: 0 !important;
+  }
+}
+
 /* The Transcript / Chapters toggle reads as an attached tab/panel header, not a
    standalone pill button: drop the pill border/fill and the wide padding, and
    adopt the sidebar rail's label typography (uppercase mono, letter-spaced,
@@ -3538,6 +3547,7 @@ h2[data-vt-episode-title] {
 
 .episode-hero h1 {
   margin: 0 0 var(--s0);
+  overflow-wrap: break-word;
   /* Container-driven (cqi) so the title shrinks with `.episode-detail`'s
      width — keeps the title from wrapping onto a third line and bloating
      the hero row past the cover height in the narrow 2-column band. */
@@ -3739,7 +3749,9 @@ h2[data-vt-episode-title] {
      sizes column 1 to the widest cue across the whole list — no magic
      width, no per-segment jitter. */
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  /* Capped so that a long speaker name wraps instead of squeezing the text
+     off a phone screen. */
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
   row-gap: var(--s-2);
   column-gap: var(--s1);
   padding-top: var(--s1);
@@ -3787,6 +3799,8 @@ h2[data-vt-episode-title] {
    play-script character name. Only rendered on a speaker change, so a run
    of consecutive lines by one person carries a single label. */
 .transcript-segment-speaker {
+  /* `anywhere` lets the capped column above shrink below one long word. */
+  overflow-wrap: anywhere;
   grid-column: 1;
   font-family: var(--font-heading);
   font-size: var(--text-sm);

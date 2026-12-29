@@ -352,6 +352,11 @@ def test_share_start_at_toggle_appends_t_param_to_share_url(
 
     expect(url_input).to_have_value(f"{initial}?t=194")
 
+    # The player shows H:MM:SS from one hour on; listeners copy that form.
+    time_input.fill("1:12:10")
+    expect(url_input).to_have_value(f"{initial}?t=4330")
+    assert time_input.evaluate("input => input.validity.valid")
+
 
 @pytest.mark.django_db(transaction=True, serialized_rollback=True)
 def test_platform_band_links_layout_invariants_across_viewports(
@@ -805,6 +810,7 @@ def test_comment_author_can_edit_and_delete_own_comment(
     expect(page.locator(".comment", has_text="My revised take on this episode.")).to_have_count(0)
 
 
+_LONG_WORD = "Donaudampfschifffahrtselektrizitätenhauptbetriebswerkbauunterbeamten"
 _LONG_URL = "https://example.com/" + "averylongpathsegmentwithoutanybreak" * 6
 
 
@@ -926,6 +932,61 @@ def test_failed_comment_request_is_explained_in_the_form(
     page.get_by_role("button", name="Post comment").click()
     expect(page.locator(".comment", has_text="Do not lose me.")).to_be_visible()
     expect(failure).to_have_count(0)
+
+
+@pytest.fixture
+def page_with_long_words(loadable_audio_site: None) -> Iterator[Page]:
+    episode = Episode.objects.get(slug="django-tasks-jake-howard")
+    assert episode.podcast_audio is not None
+    _assign_contributor(episode, display_name=f"Ada {_LONG_WORD}", slug="ada")
+    _create_diarized_transcript(
+        episode.podcast_audio,
+        segments=((f"Ada {_LONG_WORD}", "Welcome to the show, everyone."),),
+    )
+    Episode.objects.filter(pk=episode.pk).update(title=_LONG_WORD)
+    yield from _playwright_page(ignore_media_errors=True)
+
+
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
+def test_long_words_stay_readable_on_a_phone(
+    live_server: Any,
+    page_with_long_words: Page,
+) -> None:
+    page = page_with_long_words
+    page.set_viewport_size({"width": 390, "height": 844})
+    detail_url = f"{live_server.url}{episode_detail_path('django-tasks-jake-howard')}"
+
+    page.goto(detail_url)
+    expect(page.locator(".episode-hero h1")).to_be_visible()
+    assert _elements_beyond_viewport(page, ".episode-hero h1") == []
+
+    page.goto(f"{detail_url}transcript/")
+    text = page.locator(".transcript-segment-text").first
+    expect(text).to_be_visible()
+    assert _elements_beyond_viewport(page, ".transcript-segment-text") == []
+    # A long speaker name must leave the spoken text more than half the width.
+    assert text.evaluate("element => element.getBoundingClientRect().width") > 180
+
+    page.goto(f"{detail_url}embed/")
+    expect(page.locator(".embed-title")).to_be_visible()
+    assert _elements_beyond_viewport(page, ".embed-title a") == []
+
+
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
+@pytest.mark.parametrize("width", [320, 390])
+@pytest.mark.parametrize("path", ["", "embed/"])
+def test_player_controls_fit_on_a_phone(
+    live_server: Any,
+    page_with_diarized_custom_player: Page,
+    width: int,
+    path: str,
+) -> None:
+    page = page_with_diarized_custom_player
+    page.set_viewport_size({"width": width, "height": 700})
+    page.goto(f"{live_server.url}{episode_detail_path('django-tasks-jake-howard')}{path}")
+
+    expect(page.locator(".cast-player__shortcuts-btn")).to_be_visible()
+    assert _elements_beyond_viewport(page, ".cast-player__transport > *") == []
 
 
 def episode_index_path() -> str:

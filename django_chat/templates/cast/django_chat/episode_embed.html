@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ episode.title }} | Django Chat</title>
     <link rel="canonical" href="{{ request.scheme }}://{{ request.get_host }}{{ episode.get_url }}">
-    <link rel="stylesheet" href="{% static 'django_chat/css/site.css' %}?v=date-picker-1">
+    <link rel="stylesheet" href="{% static 'django_chat/css/site.css' %}?v=comments-5">
     <style>
       /* Source order matters: this block sits AFTER `site.css` so its
          `background: transparent` and `padding: 12px` on body win against
@@ -18,12 +18,15 @@
         color: var(--dc-ink);
         padding: 12px;
       }
-      .embed-shell { display: block; max-width: 720px; margin: 0 auto; }
+      /* `width` keeps the shell inside a phone-sized frame: the auto margins
+         would otherwise let the player's minimum width stretch it. */
+      .embed-shell { display: block; width: 100%; max-width: 720px; margin: 0 auto; }
       .embed-title {
         font-size: 0.95rem;
         font-weight: var(--weight-semibold);
         margin: 0 0 8px;
         letter-spacing: -0.01em;
+        overflow-wrap: anywhere;
       }
       .embed-title a {
         color: inherit;

@@ -39,6 +39,9 @@
   const parseTimecode = (raw) => {
     if (!raw) return null;
     const trimmed = raw.trim();
+    // The player shows H:MM:SS from one hour on, so accept that form as well.
+    const long = /^(\d{1,2}):([0-5]\d):([0-5]\d)$/.exec(trimmed);
+    if (long) return Number(long[1]) * 3600 + Number(long[2]) * 60 + Number(long[3]);
     const match = /^(\d{1,3}):([0-5]\d)$/.exec(trimmed);
     if (!match) return null;
     return Number(match[1]) * 60 + Number(match[2]);

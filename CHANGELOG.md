@@ -4,6 +4,12 @@
 
 - Episode pages with comments no longer show two developer notes from the
   template to visitors.
+- Phone layout: the embedded player no longer cuts off the title, the remaining
+  time and the shortcuts button. A long URL in a comment no longer pushes the
+  comment form and the reply link off the screen. Very long words in a title or
+  a speaker name wrap, so the transcript stays readable.
+- "Start at" in the share dialog also accepts `H:MM:SS`, the form the player
+  shows from one hour on. Until now the link silently had no start time.
 - Comment form: screen readers read the error message together with its field,
   and a failed request is explained in the form instead of an "Internal CMS
   error" alert.
